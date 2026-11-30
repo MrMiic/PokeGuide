@@ -438,7 +438,7 @@ $('#items').addEventListener('click', e=>{ const b=e.target.closest('button[data
 
 // mascot: tap to spin and say something
 (function(){ const L=document.getElementById('logo'), B=document.getElementById('bubble'); if(!L||!B) return;
-  const lines=["Gotta guide 'em all!","Choose wisely, trainer.","Brock's Onix? Water Gun. Trust me.","Smell ya later!","I like shorts. They're comfy and easy to wear.","Have you checked the level cap?","Rare Candy is a lifestyle.","It's super effective!","Mega Barbaracle is always mega. Always.","Pika?"];
+  const lines=["NOOIT","WeeeeZeeeeeeniew","ZIMA!","jajajajaj","Feeën!!","PjiewPjiew","Yeeeee ii yee","GEPAKT!"];
   let t; L.addEventListener('click',()=>{ L.classList.remove('spin'); void L.offsetWidth; L.classList.add('spin'); B.textContent=lines[Math.floor(Math.random()*lines.length)]; B.hidden=false; clearTimeout(t); t=setTimeout(()=>{B.hidden=true;},2600); }); })();
 function render(){ gymPanel(); if(typeof teamPanel==='function') teamPanel(); itemsPanel(); const other = state.tab!=='pokemon'; $('#mainnote').hidden=other; $('#rail').hidden=other; $('#ftoggle').hidden=other; $('#map').hidden=true; $('#grid').hidden=other; $('#count').hidden=other; if(other) return; drawMap();
   let list=P.filter(matches);
