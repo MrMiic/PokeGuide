@@ -423,9 +423,9 @@ $('#gym').addEventListener('change',e=>{ const s=e.target.closest('select[data-l
 // ---------- render
 function updateCard(id){ const p=P[id]; const el=document.querySelector(`.card[data-id="${id}"]`); if(!el) return render(); const tmp=document.createElement('div'); tmp.innerHTML=card(p); el.replaceWith(tmp.firstElementChild); }
 const PAGE=60; state.limit=PAGE;
-const ICATS = [...new Set(Object.values(ALLI).map(i=>i.cat))];
+const ICAT_ORDER=['Held items','Berries','Battle items','Mega stones','Z-Crystals','Tera shards','Medicine']; const ICATS = [...new Set(Object.values(ALLI).map(i=>i.cat))].sort((a,b)=>(ICAT_ORDER.indexOf(a)+1||99)-(ICAT_ORDER.indexOf(b)+1||99));
 state.iq=''; state.icat='';
-function itemsList(){ const q=state.iq.trim().toLowerCase(); const rows=Object.entries(ALLI).filter(([n,i])=>(!state.icat||i.cat===state.icat)&&(!q||n.toLowerCase().includes(q)||(i.move||'').toLowerCase().includes(q)||i.desc.toLowerCase().includes(q)));
+function itemsList(){ const q=state.iq.trim().toLowerCase(); const rows=Object.entries(ALLI).filter(([n,i])=>(!state.icat||i.cat===state.icat)&&(!q||n.toLowerCase().includes(q)||(i.move||'').toLowerCase().includes(q)||i.desc.toLowerCase().includes(q))).sort((a,b)=>ICATS.indexOf(a[1].cat)-ICATS.indexOf(b[1].cat));
   return `<div class="gmeta" style="margin:4px 0 8px">${rows.length} item${rows.length===1?'':'s'}</div><div class="ilist">${rows.map(([n,i])=>`<button class="irow" data-item="${n}">${i.icon?`<img src="${i.icon}" alt="">`:'<span class="noicon"></span>'}<span><b>${n}</b>${i.move?` <span class="muted">${i.move}</span>`:''}<small>${i.cat}</small></span></button>`).join('')}</div>`; }
 function itemsPanel(){ if(state.tab!=='items'){ $('#items').innerHTML=''; return; }
   $('#items').innerHTML=`<section class="gymcard"><h2 style="margin:0 0 8px">All items in the game</h2>
