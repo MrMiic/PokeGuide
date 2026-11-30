@@ -438,7 +438,7 @@ $('#items').addEventListener('click', e=>{ const b=e.target.closest('button[data
 
 // mascot: tap to spin and say something
 (function(){ const L=document.getElementById('logo'), B=document.getElementById('bubble'); if(!L||!B) return;
-  const lines=["NOOIT","WeeeeZeeeeeeniew","ZIMA!","jajajajaj","Feeën!!","PjiewPjiew","Yeeeee ii yee","GEPAKT!","Scheer je weg Jan"];
+  const lines=["NOOIT","WeeeeZeeeeeeniew","ZIMA!","jajajajaj","Feeën!!","PjiewPjiew","Yeeeee ii yee","GEPAKT!","Scheer je weg Jan","HELP"];
   let t; L.addEventListener('click',()=>{ L.classList.remove('spin'); void L.offsetWidth; L.classList.add('spin'); B.textContent=lines[Math.floor(Math.random()*lines.length)]; B.hidden=false; clearTimeout(t); t=setTimeout(()=>{B.hidden=true;},2600); }); })();
 function render(){ gymPanel(); if(typeof teamPanel==='function') teamPanel(); itemsPanel(); const other = state.tab!=='pokemon'; $('#mainnote').hidden=other; $('#rail').hidden=other; $('#ftoggle').hidden=other; $('#map').hidden=true; $('#grid').hidden=other; $('#count').hidden=other; if(other) return; drawMap();
   let list=P.filter(matches);
