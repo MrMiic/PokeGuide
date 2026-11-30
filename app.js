@@ -1,0 +1,170 @@
+/* PokeGuide Pokédex — static, no tracking. Data: data/pokemon.json, data/moves.json, data/abilities.json, data/typechart.json */
+'use strict';
+const $ = s => document.querySelector(s);
+const COL = {Normal:"#A8A77A",Fire:"#EE8130",Water:"#6390F0",Electric:"#F7D02C",Grass:"#7AC74C",Ice:"#6CCBC6",Fighting:"#C22E28",Poison:"#A33EA1",Ground:"#E2BF65",Flying:"#A98FF3",Psychic:"#F95587",Bug:"#A6B91A",Rock:"#B6A136",Ghost:"#735797",Dragon:"#6F35FC",Dark:"#705746",Steel:"#9696B4",Fairy:"#D685AD"};
+const DARK = new Set(["Electric","Ice","Ground","Steel","Normal","Grass","Bug","Rock"]);
+const TYPES = Object.keys(COL);
+const STAT = ["HP","Attack","Defense","Sp. Atk","Sp. Def","Speed"];
+const SC = ["#6dc36d","#e8a04a","#e6c84a","#5b9be6","#5fc3a4","#e66aa1"];
+const GENNAME = {1:'Kanto',2:'Johto',3:'Hoenn',4:'Sinnoh',5:'Unova',6:'Kalos',7:'Alola',8:'Galar',9:'Paldea'};
+const VGNAME = {'scarlet-violet':'Scarlet / Violet','the-indigo-disk':'Scarlet / Violet (DLC)','the-teal-mask':'Scarlet / Violet (DLC)','legends-arceus':'Legends: Arceus','brilliant-diamond-and-shining-pearl':'Brilliant Diamond / Shining Pearl','sword-shield':'Sword / Shield','the-crown-tundra':'Sword / Shield (DLC)','the-isle-of-armor':'Sword / Shield (DLC)','lets-go-pikachu-lets-go-eevee':"Let's Go","ultra-sun-ultra-moon":'Ultra Sun / Ultra Moon','sun-moon':'Sun / Moon','omega-ruby-alpha-sapphire':'Omega Ruby / Alpha Sapphire','x-y':'X / Y','black-2-white-2':'Black 2 / White 2','black-white':'Black / White','heartgold-soulsilver':'HeartGold / SoulSilver','platinum':'Platinum','diamond-pearl':'Diamond / Pearl','firered-leafgreen':'FireRed / LeafGreen','emerald':'Emerald','ruby-sapphire':'Ruby / Sapphire','crystal':'Crystal','gold-silver':'Gold / Silver','yellow':'Yellow','red-blue':'Red / Blue'};
+const T = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+const title = s => (s||'').split('-').map(T).join(' ');
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mult = m => m===0?'0':m===0.25?'¼':m===0.5?'½':'×'+m;
+const typeChip = t => { const n=T(t); return `<span class="type${DARK.has(n)?' dark':''}" style="background:${COL[n]}">${n}</span>`; };
+
+let DATA = null, MOVES = null, ABIL = null, CH = null;
+let SPECIES = [], POKE = {}, CHAINS = {}, ABIL_USERS = {}, MOVE_USERS = null;
+const state = { tab:'dex', q:'', gens:new Set(), types:new Set(), tmode:'any', ability:'', egg:'', special:'', mins:[0,0,0,0,0,0,0], sort:'id', dir:1, limit:60, form:{}, shiny:false,
+  mq:'', mtype:'', mcls:'', msort:'name', aq:'', chartType:'' };
+
+// ---------- loading
+async function load(){
+  const [p,m,a,c] = [self.DEX_POKEMON, self.DEX_MOVES, self.DEX_ABILITIES, self.DEX_TYPECHART]; if(!p||!m||!a||!c) throw new Error('data scripts missing');
+  DATA=p; MOVES=m; ABIL=a; CH=c; POKE=p.pokemon; CHAINS=p.chains;
+  SPECIES = Object.values(p.species).sort((x,y)=>x.id-y.id);
+  for(const s of SPECIES){ for(const f of s.forms){ const pk=POKE[f]; if(!pk) continue; pk.species=s.id; for(const [ab] of pk.abilities){ (ABIL_USERS[ab]=ABIL_USERS[ab]||new Set()).add(f); } } }
+  $('#loading').hidden=true; $('#app').hidden=false;
+  buildFilters(); route();
+}
+function moveUsers(){ if(MOVE_USERS) return MOVE_USERS; MOVE_USERS={}; for(const [slug,pk] of Object.entries(POKE)){ const L=pk.learn; if(!L) continue; const add=(mv,how)=>{ (MOVE_USERS[mv]=MOVE_USERS[mv]||[]).push([slug,how]); }; for(const [l,mv] of L.level) add(mv,'Lv '+(l||1)); for(const mv of L.tm) add(mv,'TM'); for(const mv of L.egg) add(mv,'Egg'); for(const mv of L.tutor) add(mv,'Tutor'); } return MOVE_USERS; }
+
+// ---------- helpers
+const img = (slug, shiny) => `sprites/${shiny?'shiny/':''}${slug}.png`;
+function effOf(atk, defs){ let m=1; for(const d of defs){ const D=T(d); if(CH.zero[atk]&&CH.zero[atk].includes(D)) return 0; if(CH.strong[atk].includes(D)) m*=2; else if(CH.half[atk]&&CH.half[atk].includes(D)) m*=0.5; } return m; }
+function weaknesses(types){ return TYPES.map(a=>[a,effOf(a,types)]).filter(([,m])=>m!==1).sort((a,b)=>b[1]-a[1]); }
+function strengths(types){ const best={}; for(const atk of types){ const A=T(atk); for(const def of TYPES){ const m=effOf(A,[def]); if(m!==1 && (best[def]===undefined||m>best[def])) best[def]=m; } } return Object.entries(best).sort((a,b)=>b[1]-a[1]); }
+const strip = (label, arr) => arr.length ? `<div class="weak"><span class="lab">${label}</span>${arr.map(([t,m])=>`<span class="wk${DARK.has(t)?' dark':''}" style="background:${COL[t]}">${t}<i>${mult(m)}</i></span>`).join('')}</div>` : `<div class="gmeta">${label}: nothing special</div>`;
+function statBars(st){ return `<div class="stats">${st.map((v,i)=>`<div class="st"><span class="l">${STAT[i]}</span><span class="v">${v}</span><span class="b"><i style="width:${Math.min(v,255)/2.55}%;background:${SC[i]}"></i></span></div>`).join('')}<div class="st tot"><span class="l">Total</span><span class="v">${st.reduce((a,b)=>a+b,0)}</span><span class="b"></span></div></div>`; }
+function chainOf(sp){ const edges=CHAINS[sp.chain]||[]; const nodes=new Set([sp.slug]); edges.forEach(e=>{nodes.add(e.from);nodes.add(e.to);}); return {edges, nodes:[...nodes]}; }
+function speciesBySlug(slug){ return SPECIES.find(s=>s.slug===slug); }
+function formOf(sp){ const want=state.form[sp.id]; return (want && POKE[want]) ? POKE[want] : POKE[sp.forms[0]]; }
+function formLabel(pk, sp){ return pk.default ? sp.name : (pk.form.includes(sp.name) ? pk.form : (/^Mega|^Primal|^Gigantamax/.test(pk.form) ? pk.form.replace(/\s*$/,'')+' '+sp.name : sp.name + ' (' + pk.form + ')')); }
+function abilityBtn(ab, hidden){ const a=ABIL[ab]||{name:title(ab)}; return `<button class="abl" data-ab="${ab}">${a.name}</button>${hidden?' <small class="muted">(hidden)</small>':''}`; }
+function moveRow(mv, lv){ const m=MOVES[mv]; if(!m) return ''; return `<tr><td>${lv!=null?(lv||'—'):''}</td><td><button class="mvn" data-mv="${mv}">${m.name}</button></td><td>${typeChip(m.type)}</td><td><span class="cls ${m.cls}">${T(m.cls)}</span></td><td>${m.power||'—'}</td><td>${m.acc||'—'}</td><td>${m.pp||'—'}</td></tr>`; }
+
+// ---------- filters UI
+function buildFilters(){
+  $('#gens').innerHTML = Object.entries(GENNAME).map(([g,n])=>`<button class="chip" data-gen="${g}" aria-pressed="false">${g} · ${n}</button>`).join('');
+  $('#types').innerHTML = TYPES.map(t=>`<button class="chip t${DARK.has(t)?' dark':''}" data-type="${t}" aria-pressed="false" style="--c:${COL[t]};border-color:${COL[t]};background:${COL[t]}33">${t}</button>`).join('');
+  const abs = Object.entries(ABIL).sort((a,b)=>a[1].name.localeCompare(b[1].name));
+  $('#ability').innerHTML = '<option value="">any ability</option>' + abs.map(([k,a])=>`<option value="${k}">${a.name}</option>`).join('');
+  const eggs=[...new Set(SPECIES.flatMap(s=>s.eggs))].sort();
+  $('#egg').innerHTML = '<option value="">any egg group</option>' + eggs.map(e=>`<option value="${e}">${title(e)}</option>`).join('');
+  $('#gens').addEventListener('click',e=>{ const b=e.target.closest('[data-gen]'); if(!b) return; const g=+b.dataset.gen; state.gens.has(g)?state.gens.delete(g):state.gens.add(g); b.setAttribute('aria-pressed',state.gens.has(g)); refresh(); });
+  $('#types').addEventListener('click',e=>{ const b=e.target.closest('[data-type]'); if(!b) return; const t=b.dataset.type; if(state.types.has(t)) state.types.delete(t); else { if(state.types.size>=2 && state.tmode==='all') state.types.clear(); state.types.add(t); } $('#types').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',state.types.has(c.dataset.type))); refresh(); });
+  $('#tmode').onchange=e=>{ state.tmode=e.target.value; refresh(); };
+  $('#ability').onchange=e=>{ state.ability=e.target.value; refresh(); };
+  $('#egg').onchange=e=>{ state.egg=e.target.value; refresh(); };
+  $('#special').onchange=e=>{ state.special=e.target.value; refresh(); };
+  $('#sort').onchange=e=>{ state.sort=e.target.value; refresh(); };
+  $('#dir').onclick=()=>{ state.dir*=-1; $('#dir').textContent=state.dir>0?'↑ low first':'↓ high first'; refresh(); };
+  let t; $('#q').addEventListener('input',e=>{ clearTimeout(t); t=setTimeout(()=>{ state.q=e.target.value; refresh(); },150); });
+  document.querySelectorAll('#mins input').forEach((inp,i)=>inp.addEventListener('input',()=>{ state.mins[i]=+inp.value||0; refresh(); }));
+  $('#reset').onclick=()=>{ state.q=''; state.gens.clear(); state.types.clear(); state.tmode='any'; state.ability=''; state.egg=''; state.special=''; state.mins=[0,0,0,0,0,0,0]; state.sort='id'; state.dir=1; $('#q').value=''; $('#tmode').value='any'; $('#ability').value=''; $('#egg').value=''; $('#special').value=''; $('#sort').value='id'; $('#dir').textContent='↑ low first'; document.querySelectorAll('#mins input').forEach(i=>i.value=''); document.querySelectorAll('#gens .chip,#types .chip').forEach(c=>c.setAttribute('aria-pressed','false')); refresh(); };
+  $('#ftoggle').onclick=()=>{ const r=$('#rail'); const open=r.classList.toggle('open'); $('#ftoggle').setAttribute('aria-expanded',open); };
+  $('#more').onclick=()=>{ state.limit+=60; renderList(); };
+  $('#shiny').onchange=e=>{ state.shiny=e.target.checked; renderList(); };
+  document.querySelectorAll('.tab[data-tab]').forEach(b=>b.onclick=()=>{ state.tab=b.dataset.tab; location.hash='#'+state.tab; route(); });
+  $('#grid').addEventListener('click',onCardClick);
+  $('#pop').addEventListener('click',onPopClick);
+  $('#detail').addEventListener('click',onDetailClick);
+  $('#popclose').onclick=()=>{ $('#pop').hidden=true; $('#shade').hidden=true; };
+  $('#dclose').onclick=closeDetail;
+  $('#shade').onclick=()=>{ $('#pop').hidden=true; if(!$('#detail').hidden) closeDetail(); else $('#shade').hidden=true; };
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ $('#pop').hidden=true; if(!$('#detail').hidden) closeDetail(); else $('#shade').hidden=true; } });
+  // moves tab
+  $('#mq').addEventListener('input',e=>{ state.mq=e.target.value; renderMoves(); });
+  $('#mtype').innerHTML='<option value="">any type</option>'+TYPES.map(t=>`<option>${t}</option>`).join('');
+  $('#mtype').onchange=e=>{ state.mtype=e.target.value; renderMoves(); };
+  $('#mcls').onchange=e=>{ state.mcls=e.target.value; renderMoves(); };
+  $('#msort').onchange=e=>{ state.msort=e.target.value; renderMoves(); };
+  $('#moves').addEventListener('click',e=>{ const b=e.target.closest('button[data-mv]'); if(b) showMove(b.dataset.mv); });
+  $('#aq').addEventListener('input',e=>{ state.aq=e.target.value; renderAbilities(); });
+  $('#abilities').addEventListener('click',e=>{ const b=e.target.closest('button[data-ab]'); if(b) showAbility(b.dataset.ab); });
+  $('#chart').addEventListener('click',e=>{ const b=e.target.closest('[data-ct]'); if(b){ state.chartType = state.chartType===b.dataset.ct ? '' : b.dataset.ct; renderChart(); } });
+  window.addEventListener('hashchange',route);
+}
+function route(){ const h=location.hash.replace('#',''); if(h.startsWith('p/')){ state.tab='dex'; openDetail(h.slice(2)); } else { if(!$('#detail').hidden){ $('#detail').hidden=true; $('#shade').hidden=true; document.body.classList.remove('noscroll'); } if(['dex','moves','abilities','chart'].includes(h)) state.tab=h; } document.querySelectorAll('.tab[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===state.tab)); document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==state.tab); if(state.tab==='dex') refresh(); if(state.tab==='moves') renderMoves(); if(state.tab==='abilities') renderAbilities(); if(state.tab==='chart') renderChart(); }
+
+// ---------- list
+function matches(sp){
+  const pk=formOf(sp); const q=state.q.trim().toLowerCase();
+  if(q){ const num=/^#?(\d+)$/.exec(q); if(num){ if(sp.id!==+num[1]) return false; }
+    else { const hay=[sp.name, sp.genus, ...sp.forms.map(f=>POKE[f]?POKE[f].form:''), ...pk.abilities.map(([a])=>(ABIL[a]||{}).name||a), ...pk.types.map(T)].join(' ').toLowerCase(); if(!hay.includes(q)) return false; } }
+  if(state.gens.size && !state.gens.has(sp.gen)) return false;
+  if(state.types.size){ const ts=new Set(pk.types.map(T)); if(state.tmode==='all'){ for(const t of state.types) if(!ts.has(t)) return false; } else if(state.tmode==='only'){ if(ts.size!==state.types.size || [...state.types].some(t=>!ts.has(t))) return false; } else if(![...state.types].some(t=>ts.has(t))) return false; }
+  if(state.ability && !pk.abilities.some(([a])=>a===state.ability)) return false;
+  if(state.egg && !sp.eggs.includes(state.egg)) return false;
+  if(state.special==='legendary' && !sp.legendary) return false; if(state.special==='mythical' && !sp.mythical) return false; if(state.special==='regular' && (sp.legendary||sp.mythical)) return false; if(state.special==='final' && chainOf(sp).edges.some(e=>e.from===sp.slug)) return false; if(state.special==='base' && chainOf(sp).edges.some(e=>e.to===sp.slug)) return false;
+  for(let i=0;i<6;i++) if(pk.stats[i]<state.mins[i]) return false; if(pk.stats.reduce((a,b)=>a+b,0)<state.mins[6]) return false;
+  return true;
+}
+function sortKey(sp){ const pk=formOf(sp); switch(state.sort){ case 'name': return sp.name; case 'total': return pk.stats.reduce((a,b)=>a+b,0); case 'hp': return pk.stats[0]; case 'atk': return pk.stats[1]; case 'def': return pk.stats[2]; case 'spa': return pk.stats[3]; case 'spd': return pk.stats[4]; case 'spe': return pk.stats[5]; case 'height': return pk.height; case 'weight': return pk.weight; default: return sp.id; } }
+let SHOWN=[];
+function refresh(){ if(!DATA) return; SHOWN=SPECIES.filter(matches); const d=state.dir; SHOWN.sort((a,b)=>{ const x=sortKey(a), y=sortKey(b); return (typeof x==='string' ? x.localeCompare(y) : x-y)*d || a.id-b.id; }); state.limit=60; const n=[state.q, state.gens.size, state.types.size, state.ability, state.egg, state.special, state.mins.some(Boolean)].filter(Boolean).length; $('#fcount').textContent=n?n+' active':''; renderList(); }
+function card(sp){ const pk=formOf(sp); const c=COL[T(pk.types[0])]; const forms=sp.forms.length>1?`<select class="fsel" data-sp="${sp.id}">${sp.forms.map(f=>`<option value="${f}"${f===pk.slug?' selected':''}>${POKE[f].default?sp.name:POKE[f].form}</option>`).join('')}</select>`:'';
+  return `<article class="card" style="--c:${c}" data-sp="${sp.id}"><div class="chead"><span class="num">#${String(sp.id).padStart(4,'0')}</span>${forms}<span class="gen">Gen ${sp.gen}</span></div>
+    <div class="sprite"><img loading="lazy" src="${img(pk.slug, state.shiny && pk.shiny)}" alt="${esc(sp.name)}" width="96" height="96"></div>
+    <div class="row"><h3>${esc(formLabel(pk,sp))}</h3><div class="types">${pk.types.map(typeChip).join('')}</div></div>
+    <div class="gmeta">${esc(sp.genus)}${sp.legendary?' · Legendary':''}${sp.mythical?' · Mythical':''}</div>
+    <div class="gmeta">Abilities: ${pk.abilities.map(([a,h])=>(ABIL[a]||{name:title(a)}).name+(h?' (hidden)':'')).join(', ')}</div>
+    ${statBars(pk.stats)}<button class="btn open" data-open="${sp.slug}">Details</button></article>`; }
+function renderList(){ const list=SHOWN.slice(0,state.limit); $('#grid').innerHTML=list.map(card).join(''); $('#count').textContent=`${SHOWN.length} of ${SPECIES.length} Pokémon`; $('#more').hidden=SHOWN.length<=state.limit; }
+function onCardClick(e){ const f=e.target.closest('select.fsel'); if(f){ f.onchange=()=>{ state.form[+f.dataset.sp]=f.value; const sp=SPECIES[+f.dataset.sp-1]; const el=f.closest('.card'); const tmp=document.createElement('div'); tmp.innerHTML=card(sp); el.replaceWith(tmp.firstElementChild); }; return; }
+  const o=e.target.closest('[data-open]'); if(o){ location.hash='#p/'+o.dataset.open; return; }
+  const ab=e.target.closest('button[data-ab]'); if(ab){ showAbility(ab.dataset.ab); return; } const art=e.target.closest('.card'); if(art && !e.target.closest('select')) location.hash='#p/'+SPECIES[+art.dataset.sp-1].slug; }
+
+// ---------- detail
+let dmoves='level';
+function openDetail(slug){ const sp=speciesBySlug(slug) || SPECIES.find(s=>s.forms.includes(slug)); if(!sp) return; if(POKE[slug] && !POKE[slug].default) state.form[sp.id]=slug; renderDetail(sp); $('#detail').hidden=false; $('#shade').hidden=false; document.body.classList.add('noscroll'); $('#detail').scrollTop=0; }
+function closeDetail(){ $('#detail').hidden=true; $('#shade').hidden=true; document.body.classList.remove('noscroll'); if(location.hash.startsWith('#p/')) history.replaceState(null,'','#dex'); }
+function renderDetail(sp){ const pk=formOf(sp); const c=COL[T(pk.types[0])]; const {edges,nodes}=chainOf(sp);
+  const forms = sp.forms.length>1 ? `<div class="gforms">${sp.forms.map(f=>`<button data-form="${f}" data-sp="${sp.id}" aria-pressed="${f===pk.slug}">${POKE[f].default?sp.name:POKE[f].form}</button>`).join('')}</div>` : '';
+  const evo = edges.length ? `<div class="evo">${nodes.map(n=>{ const s=speciesBySlug(n); const p=s?POKE[s.forms[0]]:null; const ins=edges.filter(e=>e.to===n); return `<div class="enode${n===sp.slug?' cur':''}"><button data-go="${n}"><img loading="lazy" src="${img(n)}" alt="" width="64" height="64"><span>${s?s.name:title(n)}</span></button>${ins.length?`<small>${ins.map(e=>`${speciesBySlug(e.from)?speciesBySlug(e.from).name:title(e.from)} → ${esc(e.how)}`).join('<br>')}</small>`:''}</div>`; }).join('')}</div>` : '<div class="gmeta">Does not evolve.</div>';
+  const L=pk.learn||POKE[sp.forms[0]].learn; const tabs=L?['level','tm','egg','tutor'].filter(k=>L[k].length):[]; if(!tabs.includes(dmoves)) dmoves=tabs[0]||'level';
+  const mv = L ? `<div class="mtabs">${tabs.map(k=>`<button data-mt="${k}" aria-pressed="${k===dmoves}">${{level:'Level up',tm:'TM / TR',egg:'Egg',tutor:'Tutor'}[k]} (${L[k].length})</button>`).join('')}</div><div class="gmeta">From ${VGNAME[L.src]||title(L.src)}.</div><div class="tblwrap"><table class="mv"><thead><tr><th>${dmoves==='level'?'Lv':''}</th><th>Move</th><th>Type</th><th>Cat.</th><th>Pow</th><th>Acc</th><th>PP</th></tr></thead><tbody>${dmoves==='level'?L.level.map(([l,m])=>moveRow(m,l)).join(''):L[dmoves].map(m=>moveRow(m,null)).join('')}</tbody></table></div>` : '<div class="gmeta">No move data.</div>';
+  const gender = sp.gender<0?'Genderless':`${(8-sp.gender)/8*100}% ♂ / ${sp.gender/8*100}% ♀`;
+  $('#dbody').innerHTML = `<div class="dhead" style="border-top:6px solid ${c}"><div class="dsprite"><img src="${img(pk.slug, state.shiny && pk.shiny)}" alt="" width="96" height="96"><label class="shinyl"><input type="checkbox" id="dshiny" ${state.shiny?'checked':''}> shiny</label></div>
+    <div><div class="eyebrow">#${String(sp.id).padStart(4,'0')} · Gen ${sp.gen} (${GENNAME[sp.gen]}) · ${esc(sp.genus)}${sp.legendary?' · Legendary':''}${sp.mythical?' · Mythical':''}</div><h2>${esc(formLabel(pk,sp))}</h2><div class="types">${pk.types.map(typeChip).join('')}</div>${forms}
+    <p class="flavor">${esc(sp.flavor)}</p></div></div>
+    <div class="dgrid"><section><h4>Base stats</h4>${statBars(pk.stats)}<div class="gmeta">EV yield: ${pk.ev.map((v,i)=>v?`${v} ${STAT[i]}`:'').filter(Boolean).join(', ')||'—'} · Base exp ${pk.exp||'—'}</div></section>
+    <section><h4>Abilities</h4><ul class="ablist">${pk.abilities.map(([a,h])=>`<li>${abilityBtn(a,h)}<div class="gmeta">${esc((ABIL[a]||{}).effect||'')}</div></li>`).join('')}</ul>
+      <h4>Details</h4><div class="kv"><span>Height</span><b>${(pk.height/10).toFixed(1)} m</b><span>Weight</span><b>${(pk.weight/10).toFixed(1)} kg</b><span>Gender</span><b>${gender}</b><span>Egg groups</span><b>${sp.eggs.map(title).join(', ')||'—'}</b><span>Catch rate</span><b>${sp.catch}</b><span>Base friendship</span><b>${sp.happy??'—'}</b><span>Growth</span><b>${title(sp.growth||'')}</b><span>Hatch</span><b>${sp.hatch!=null?sp.hatch*256+' steps':'—'}</b></div></section>
+    <section><h4>Type matchups</h4>${strip('Damage taken', weaknesses(pk.types))}${strip('Its attacks vs', strengths(pk.types))}<div class="gmeta">Same-type attacks against each defending type.</div></section>
+    <section><h4>Evolution</h4>${evo}</section></div>
+    <section><h4>Moves</h4>${mv}</section>`;
+  $('#dbody').querySelector('#dshiny').onchange=e=>{ state.shiny=e.target.checked; $('#shiny').checked=state.shiny; renderDetail(sp); renderList(); };
+}
+function onDetailClick(e){ const f=e.target.closest('button[data-form]'); if(f){ state.form[+f.dataset.sp]=f.dataset.form; renderDetail(SPECIES[+f.dataset.sp-1]); renderList(); return; }
+  const g=e.target.closest('button[data-go]'); if(g){ location.hash='#p/'+g.dataset.go; return; }
+  const mt=e.target.closest('button[data-mt]'); if(mt){ dmoves=mt.dataset.mt; const art=$('#dbody'); const sp=SPECIES.find(s=>s.forms.includes(art.dataset.slug)); renderDetail(curSpecies()); return; }
+  const mv=e.target.closest('button[data-mv]'); if(mv){ showMove(mv.dataset.mv); return; }
+  const ab=e.target.closest('button[data-ab]'); if(ab){ showAbility(ab.dataset.ab); return; } }
+function curSpecies(){ const h=location.hash; if(h.startsWith('#p/')){ const slug=h.slice(3); return speciesBySlug(slug)||SPECIES.find(s=>s.forms.includes(slug)); } return null; }
+
+// ---------- popups
+function popup(eyebrow, name, kind, body, users){ $('#popeye').textContent=eyebrow; $('#popn').textContent=name; $('#popk').textContent=kind||''; $('#popd').innerHTML=body; $('#popu').innerHTML=users||''; $('#popwho').hidden=!users; $('#pop').hidden=false; $('#shade').hidden=false; $('#pop').scrollTop=0; }
+function showAbility(ab){ const a=ABIL[ab]; if(!a) return; const users=[...(ABIL_USERS[ab]||[])].map(f=>{ const pk=POKE[f]; const sp=SPECIES[pk.species-1]; return [sp, pk]; }).sort((x,y)=>x[0].id-y[0].id);
+  popup('Ability', a.name, 'Gen '+a.gen, esc(a.effect), users.length?`<div class="who">${users.map(([sp,pk])=>`<button class="ulink" data-go="${pk.slug}"><img loading="lazy" src="${img(pk.slug)}" alt="" width="40" height="40">${esc(formLabel(pk,sp))}${pk.abilities.find(x=>x[0]===ab)[1]?'<small>hidden</small>':''}</button>`).join('')}</div>`:''); }
+function showMove(mv){ const m=MOVES[mv]; if(!m) return; const u=(moveUsers()[mv]||[]); const seen=new Set(); const users=u.filter(([s])=>{ if(seen.has(s)) return false; seen.add(s); return POKE[s]; }).map(([s,how])=>[SPECIES[POKE[s].species-1],POKE[s],how]).sort((x,y)=>x[0].id-y[0].id);
+  popup('Move', m.name, `${T(m.type)} · ${T(m.cls)}`, `<div class="mstats"><span>Power <b>${m.power||'—'}</b></span><span>Accuracy <b>${m.acc||'—'}</b></span><span>PP <b>${m.pp||'—'}</b></span><span>Priority <b>${m.prio>0?'+':''}${m.prio}</b></span><span>Target <b>${title(m.target)}</b></span><span>Gen <b>${m.gen}</b></span></div><p>${esc(m.effect)}</p>`, users.length?`<div class="who">${users.slice(0,400).map(([sp,pk,how])=>`<button class="ulink" data-go="${pk.slug}"><img loading="lazy" src="${img(pk.slug)}" alt="" width="40" height="40">${esc(formLabel(pk,sp))}<small>${how}</small></button>`).join('')}${users.length>400?`<div class="gmeta">and ${users.length-400} more</div>`:''}</div>`:''); }
+function onPopClick(e){ const g=e.target.closest('button[data-go]'); if(g){ $('#pop').hidden=true; location.hash='#p/'+g.dataset.go; openDetail(g.dataset.go); } }
+
+// ---------- moves tab
+function renderMoves(){ const q=state.mq.trim().toLowerCase(); let rows=Object.entries(MOVES).filter(([k,m])=>(!q||m.name.toLowerCase().includes(q)||m.effect.toLowerCase().includes(q))&&(!state.mtype||T(m.type)===state.mtype)&&(!state.mcls||m.cls===state.mcls));
+  const key={name:m=>m.name,type:m=>m.type+m.name,power:m=>-(m.power||0),acc:m=>-(m.acc||0),pp:m=>-(m.pp||0),gen:m=>m.gen}[state.msort]; rows.sort((a,b)=>{ const x=key(a[1]),y=key(b[1]); return typeof x==='string'?x.localeCompare(y):x-y; });
+  $('#mcount').textContent=rows.length+' moves'; $('#moves').innerHTML=`<div class="tblwrap"><table class="mv"><thead><tr><th>Move</th><th>Type</th><th>Cat.</th><th>Pow</th><th>Acc</th><th>PP</th><th class="eff">Effect</th></tr></thead><tbody>${rows.slice(0,600).map(([k,m])=>`<tr><td><button class="mvn" data-mv="${k}">${m.name}</button></td><td>${typeChip(m.type)}</td><td><span class="cls ${m.cls}">${T(m.cls)}</span></td><td>${m.power||'—'}</td><td>${m.acc||'—'}</td><td>${m.pp||'—'}</td><td class="eff">${esc(m.effect)}</td></tr>`).join('')}</tbody></table></div>${rows.length>600?'<p class="gmeta">Showing the first 600; narrow the search to see the rest.</p>':''}`; }
+// ---------- abilities tab
+function renderAbilities(){ const q=state.aq.trim().toLowerCase(); const rows=Object.entries(ABIL).filter(([k,a])=>!q||a.name.toLowerCase().includes(q)||a.effect.toLowerCase().includes(q)).sort((a,b)=>a[1].name.localeCompare(b[1].name));
+  $('#acount').textContent=rows.length+' abilities'; $('#abilities').innerHTML=`<div class="alist">${rows.map(([k,a])=>`<button class="arow" data-ab="${k}"><b>${a.name}</b><span>${esc(a.effect)}</span><small>${(ABIL_USERS[k]||new Set()).size} Pokémon · Gen ${a.gen}</small></button>`).join('')}</div>`; }
+// ---------- type chart
+function renderChart(){ const sel=state.chartType; const head=`<tr><th class="corner">atk ↓ / def →</th>${TYPES.map(t=>`<th><span class="type${DARK.has(t)?' dark':''}" style="background:${COL[t]}" data-ct="${t}">${t.slice(0,3)}</span></th>`).join('')}</tr>`;
+  const rows=TYPES.map(a=>`<tr><th><span class="type${DARK.has(a)?' dark':''}" style="background:${COL[a]}" data-ct="${a}">${a}</span></th>${TYPES.map(d=>{ const m=effOf(a,[d]); return `<td class="m${m===2?' g':m===0.5?' r':m===0?' z':''}">${m===1?'':mult(m)}</td>`; }).join('')}</tr>`).join('');
+  const sum = sel ? `<section class="gymcard"><h3>${typeChip(sel)} as a defender</h3>${strip('Takes', weaknesses([sel]))}<h3 style="margin-top:10px">${typeChip(sel)} attacks</h3>${strip('Deals', strengths([sel]))}<div class="gmeta">Click a type in the chart to see another; click again to clear.</div></section>` : '<p class="gmeta">Click any type name for its full summary. Rows attack, columns defend.</p>';
+  $('#chart').innerHTML=sum+`<div class="tblwrap"><table class="tchart"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`; }
+
+// ---------- mascot
+(function(){ const L=document.getElementById('logo'), B=document.getElementById('bubble'); if(!L||!B) return; const lines=["NOOIT","WeeeeZeeeeeeniew","ZIMA!","jajajajaj","Feeën!!","PjiewPjiew","Yeeeee ii yee","GEPAKT!","Scheer je weg Jan","HELP"]; let t; L.addEventListener('click',()=>{ L.classList.remove('spin'); void L.offsetWidth; L.classList.add('spin'); B.textContent=lines[Math.floor(Math.random()*lines.length)]; B.hidden=false; clearTimeout(t); t=setTimeout(()=>{B.hidden=true;},2600); }); })();
+load().catch(err=>{ $('#loading').textContent='Could not load the Pokédex data ('+err.message+'). Try reloading.'; });
