@@ -9,5 +9,16 @@
   "data_as_of": "2026-12-01",
   "species": 639,
   "bosses": 405
+ },
+ "radical-red": {
+  "slug": "radical-red",
+  "title": "Radical Red Guide",
+  "short": "Radical Red",
+  "base": "Pok\u00e9mon FireRed (GBA)",
+  "version": "v4.1 (Mar 2024)",
+  "author": "soupercell & Yuuiii",
+  "data_as_of": "2026-12-02",
+  "species": 937,
+  "bosses": 54
  }
 }
