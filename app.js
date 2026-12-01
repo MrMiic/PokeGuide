@@ -19,7 +19,7 @@ let SPECIES = [], POKE = {}, CHAINS = {}, ABIL_USERS = {}, MOVE_USERS = null;
 const GAMES = {latest:'Latest games (Scarlet / Violet era)', 1:'Gen 1 · Red / Blue / Yellow', 2:'Gen 2 · Gold / Silver / Crystal', 3:'Gen 3 · Ruby / Sapphire / Emerald / FireRed / LeafGreen', 4:'Gen 4 · Diamond / Pearl / Platinum / HeartGold / SoulSilver', 5:'Gen 5 · Black / White (2)', 6:'Gen 6 · X / Y / Omega Ruby / Alpha Sapphire', 7:'Gen 7 · Sun / Moon / Ultra / Let\'s Go', 8:'Gen 8 · Sword / Shield / BDSP / Legends Arceus', za:'Legends: Z-A (no abilities, real-time battles)', champions:'Pokémon Champions (2026 roster)'};
 let GENS = null; let ITEMS = {};
 const state = { tab:'dex', q:'', gens:new Set(), types:new Set(), tmode:'any', ability:'', egg:'', special:'', mins:[0,0,0,0,0,0,0], sort:'id', dir:1, limit:60, form:{}, shiny:false, game:'latest', tier:'',
-  mq:'', mtype:'', mcls:'', msort:'name', aq:'', chartType:'', iq:'', icat:'' };
+  mq:'', mtype:'', mcls:'', msort:'name', aq:'', chartType:'', iq:'', icat:'', evq:'', evstat:new Set(), evamt:'', evpure:false };
 
 // ---------- loading
 async function load(){
@@ -80,6 +80,12 @@ function buildFilters(){
   $('#grid').addEventListener('click',onCardClick);
   $('#also').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.mv) showMove(b.dataset.mv); else if(b.dataset.ab) showAbility(b.dataset.ab); else if(b.dataset.item) showItem(b.dataset.item); });
   $('#iq').addEventListener('input',e=>{ state.iq=e.target.value; renderItems(); });
+  $('#evq').addEventListener('input',e=>{ state.evq=e.target.value; renderEV(); });
+  $('#evstat').innerHTML=STAT.map((s,i)=>`<button class="chip" data-evs="${i}" aria-pressed="false" style="--c:${SC[i]};border-color:${SC[i]};background:${SC[i]}33">${s}</button>`).join('');
+  $('#evstat').addEventListener('click',e=>{ const b=e.target.closest('[data-evs]'); if(!b) return; const i=+b.dataset.evs; state.evstat.has(i)?state.evstat.delete(i):state.evstat.add(i); b.setAttribute('aria-pressed',state.evstat.has(i)); renderEV(); });
+  $('#evamt').onchange=e=>{ state.evamt=e.target.value; renderEV(); }; $('#evpure').onchange=e=>{ state.evpure=e.target.checked; renderEV(); };
+  $('#evgame').onchange=e=>{ state.game=e.target.value; $('#game').value=state.game; renderEV(); };
+  $('#ev').addEventListener('click',e=>{ const b=e.target.closest('[data-go]'); if(b) location.hash='#p/'+b.dataset.go; });
   $('#items').addEventListener('click',e=>{ const b=e.target.closest('button[data-item]'); if(b) showItem(b.dataset.item); const c=e.target.closest('button[data-icat]'); if(c){ state.icat=c.dataset.icat; renderItems(); } });
   $('#pop').addEventListener('click',onPopClick);
   $('#detail').addEventListener('click',onDetailClick);
@@ -99,7 +105,7 @@ function buildFilters(){
   $('#chart').addEventListener('click',e=>{ const b=e.target.closest('[data-ct]'); if(b){ state.chartType = state.chartType===b.dataset.ct ? '' : b.dataset.ct; renderChart(); } });
   window.addEventListener('hashchange',route);
 }
-function route(){ const h=location.hash.replace('#',''); if(h.startsWith('p/')){ state.tab='dex'; openDetail(h.slice(2)); } else { if(!$('#detail').hidden){ $('#detail').hidden=true; $('#shade').hidden=true; document.body.classList.remove('noscroll'); } if(['dex','moves','abilities','items','chart'].includes(h)) state.tab=h; } document.querySelectorAll('.tab[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===state.tab)); document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==state.tab); if(state.tab==='dex') refresh(); if(state.tab==='moves') renderMoves(); if(state.tab==='abilities') renderAbilities(); if(state.tab==='chart') renderChart(); if(state.tab==='items') renderItems(); }
+function route(){ const h=location.hash.replace('#',''); if(h.startsWith('p/')){ state.tab='dex'; openDetail(h.slice(2)); } else { if(!$('#detail').hidden){ $('#detail').hidden=true; $('#shade').hidden=true; document.body.classList.remove('noscroll'); } if(['dex','moves','abilities','items','chart','ev'].includes(h)) state.tab=h; } document.querySelectorAll('.tab[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===state.tab)); document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==state.tab); if(state.tab==='dex') refresh(); if(state.tab==='moves') renderMoves(); if(state.tab==='abilities') renderAbilities(); if(state.tab==='chart') renderChart(); if(state.tab==='items') renderItems(); if(state.tab==='ev') renderEV(); }
 
 // ---------- fuzzy matching (only used when an exact search finds nothing)
 function lev(a,b){ const m=a.length,n=b.length; if(!m) return n; if(!n) return m; let prev=Array.from({length:n+1},(_,i)=>i); for(let i=1;i<=m;i++){ const cur=[i]; for(let j=1;j<=n;j++){ const c=a[i-1]===b[j-1]?0:1; let v=Math.min(prev[j]+1, cur[j-1]+1, prev[j-1]+c); if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]) v=Math.min(v, prev[j-1]+1); cur.push(v);} prev=cur; } return prev[n]; }
@@ -188,6 +194,19 @@ function renderItems(){ const q=(state.iq||'').trim().toLowerCase(); const cats=
   const rows=Object.entries(ITEMS).filter(([n,i])=>(!state.icat||i.cat===state.icat)&&(!q||n.toLowerCase().includes(q)||i.desc.toLowerCase().includes(q))).sort((a,b)=>cats.indexOf(a[1].cat)-cats.indexOf(b[1].cat)||a[0].localeCompare(b[0]));
   $('#icount').textContent=rows.length+' items'; $('#icats').innerHTML=`<button class="chip" data-icat="" aria-pressed="${!state.icat}">All</button>`+cats.map(c=>`<button class="chip" data-icat="${c}" aria-pressed="${state.icat===c}">${c}</button>`).join('');
   $('#items').innerHTML=`<div class="ilist">${rows.map(([n,i])=>`<button class="irow" data-item="${esc(n)}">${i.icon?`<img src="${i.icon}" alt="">`:'<span class="noicon"></span>'}<span><b>${esc(n)}</b><small>${i.cat}</small></span></button>`).join('')}</div>`; }
+// ---------- EV training tab
+function renderEV(){ if($('#evgame').options.length===0) $('#evgame').innerHTML=Object.entries(GAMES).map(([k,v])=>`<option value="${k}">${v}</option>`).join(''); $('#evgame').value=state.game;
+  const q=state.evq.trim().toLowerCase(); const rows=[];
+  for(const sp of SPECIES){ if(gameSet() && !sp.forms.some(f=>inGame(f))) continue; const pk=formOf(sp); const ev=pk.ev||[0,0,0,0,0,0]; const tot=ev.reduce((x,y)=>x+y,0); if(!tot) continue;
+    if(state.evstat.size && ![...state.evstat].every(i=>ev[i]>0)) continue;
+    if(state.evpure && ev.filter(Boolean).length>1) continue;
+    if(state.evamt && Math.max(...ev)<+state.evamt) continue;
+    if(q && !sp.name.toLowerCase().includes(q) && !pk.types.map(T).join(' ').toLowerCase().includes(q)) continue;
+    rows.push([sp,pk,ev,tot]); }
+  const key=state.evstat.size? ([,,ev])=>-Math.max(...[...state.evstat].map(i=>ev[i])) : ([,,ev,tot])=>-Math.max(...ev);
+  rows.sort((a,b)=>key(a)-key(b)||a[0].id-b[0].id);
+  $('#evcount').textContent=`${rows.length} Pokémon${state.game!=='latest'?' in '+GAMES[state.game]:''}`;
+  $('#ev').innerHTML=`<div class="evlist">${rows.slice(0,400).map(([sp,pk,ev])=>`<button class="evrow" data-go="${pk.slug}"><img loading="lazy" src="${img(pk.slug)}" alt="" width="48" height="48"><span class="evn"><b>${esc(formLabel(pk,sp))}</b><small>#${String(sp.id).padStart(4,'0')} · ${pk.types.map(T).join(' / ')}</small></span><span class="evy">${ev.map((v,i)=>v?`<span class="evb" style="background:${SC[i]}">+${v} ${STAT[i]}</span>`:'').join('')}</span></button>`).join('')}</div>${rows.length>400?'<p class="gmeta">Showing the first 400; narrow the filters to see the rest.</p>':''}`; }
 // ---------- moves tab
 function renderMoves(){ const q=state.mq.trim().toLowerCase(); let rows=Object.entries(MOVES).filter(([k,m])=>(!q||m.name.toLowerCase().includes(q)||m.effect.toLowerCase().includes(q))&&(!state.mtype||T(m.type)===state.mtype)&&(!state.mcls||m.cls===state.mcls));
   const key={name:m=>m.name,type:m=>m.type+m.name,power:m=>-(m.power||0),acc:m=>-(m.acc||0),pp:m=>-(m.pp||0),gen:m=>m.gen}[state.msort]; rows.sort((a,b)=>{ const x=key(a[1]),y=key(b[1]); return typeof x==='string'?x.localeCompare(y):x-y; });
