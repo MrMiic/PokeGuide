@@ -89,7 +89,8 @@ function buildFilters(){
   $('#evamt').addEventListener('click',e=>{ const b=e.target.closest('[data-amt]'); if(!b) return; state.evamt=b.dataset.amt; $('#evamt').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b)); renderEV(); }); $('#evdir').addEventListener('click',e=>{ const b=e.target.closest('[data-dir]'); if(!b) return; state.evdir=b.dataset.dir; $('#evdir').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b)); renderEV(); }); $('#evpure').onchange=e=>{ state.evpure=e.target.checked; renderEV(); };
   $('#evgame').onchange=e=>{ state.game=e.target.value; $('#game').value=state.game; renderEV(); };
   $('#ev').addEventListener('click',e=>{ const b=e.target.closest('[data-go]'); if(b) go('#p/'+b.dataset.go); });
-  $('#items').addEventListener('click',e=>{ const b=e.target.closest('button[data-item]'); if(b) showItem(b.dataset.item); const c=e.target.closest('button[data-icat]'); if(c){ state.icat=c.dataset.icat; renderItems(); } });
+  $('#items').addEventListener('click',e=>{ const b=e.target.closest('button[data-item]'); if(b) showItem(b.dataset.item); });
+  $('#icats').addEventListener('click',e=>{ const c=e.target.closest('button[data-icat]'); if(c){ state.icat=c.dataset.icat; renderItems(); } });
   $('#pop').addEventListener('click',onPopClick);
   $('#detail').addEventListener('click',onDetailClick);
   $('#popclose').onclick=()=>{ $('#pop').hidden=true; if($('#detail').hidden) $('#shade').hidden=true; };
