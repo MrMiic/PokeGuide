@@ -19,7 +19,7 @@ let SPECIES = [], POKE = {}, CHAINS = {}, ABIL_USERS = {}, MOVE_USERS = null;
 const GAMES = {latest:'Latest games (Scarlet / Violet era)', 1:'Gen 1 · Red / Blue / Yellow', 2:'Gen 2 · Gold / Silver / Crystal', 3:'Gen 3 · Ruby / Sapphire / Emerald / FireRed / LeafGreen', 4:'Gen 4 · Diamond / Pearl / Platinum / HeartGold / SoulSilver', 5:'Gen 5 · Black / White (2)', 6:'Gen 6 · X / Y / Omega Ruby / Alpha Sapphire', 7:'Gen 7 · Sun / Moon / Ultra / Let\'s Go', 8:'Gen 8 · Sword / Shield / BDSP / Legends Arceus', za:'Legends: Z-A (no abilities, real-time battles)', champions:'Pokémon Champions (2026 roster)'};
 let GENS = null; let ITEMS = {};
 const state = { tab:'dex', q:'', gens:new Set(), types:new Set(), tmode:'any', ability:'', egg:'', special:'', mins:[0,0,0,0,0,0,0], sort:'id', dir:1, limit:60, form:{}, shiny:false, game:'latest', tier:'',
-  mq:'', mtype:'', mcls:'', msort:'name', mpow:0, mgen:'', mprio:'', aq:'', agen:'', asort:'name', chartType:'', iq:'', icat:'', isort:'name', evq:'', evstat:new Set(), evamt:'', evpure:false, evtype:'' };
+  mq:'', mtype:'', mcls:'', msort:'name', mpow:0, mgen:'', mprio:'', aq:'', agen:'', asort:'name', chartType:'', iq:'', icat:'', isort:'name', evq:'', evstat:new Set(), evamt:'', evdir:'desc', evpure:false, evtype:'' };
 
 // ---------- loading
 async function load(){
@@ -86,7 +86,7 @@ function buildFilters(){
   $('#evq').addEventListener('input',e=>{ state.evq=e.target.value; renderEV(); });
   $('#evstat').innerHTML=STAT.map((s,i)=>`<button class="chip" data-evs="${i}" aria-pressed="false" style="--c:${SC[i]};border-color:${SC[i]};background:${SC[i]}33">${s}</button>`).join('');
   $('#evstat').addEventListener('click',e=>{ const b=e.target.closest('[data-evs]'); if(!b) return; const i=+b.dataset.evs; state.evstat.has(i)?state.evstat.delete(i):state.evstat.add(i); b.setAttribute('aria-pressed',state.evstat.has(i)); renderEV(); });
-  $('#evamt').onchange=e=>{ state.evamt=e.target.value; renderEV(); }; $('#evpure').onchange=e=>{ state.evpure=e.target.checked; renderEV(); };
+  $('#evamt').addEventListener('click',e=>{ const b=e.target.closest('[data-amt]'); if(!b) return; state.evamt=b.dataset.amt; $('#evamt').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b)); renderEV(); }); $('#evdir').addEventListener('click',e=>{ const b=e.target.closest('[data-dir]'); if(!b) return; state.evdir=b.dataset.dir; $('#evdir').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b)); renderEV(); }); $('#evpure').onchange=e=>{ state.evpure=e.target.checked; renderEV(); };
   $('#evgame').onchange=e=>{ state.game=e.target.value; $('#game').value=state.game; renderEV(); };
   $('#ev').addEventListener('click',e=>{ const b=e.target.closest('[data-go]'); if(b) go('#p/'+b.dataset.go); });
   $('#items').addEventListener('click',e=>{ const b=e.target.closest('button[data-item]'); if(b) showItem(b.dataset.item); const c=e.target.closest('button[data-icat]'); if(c){ state.icat=c.dataset.icat; renderItems(); } });
@@ -98,6 +98,10 @@ function buildFilters(){
   document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if(!$('#pop').hidden){ $('#pop').hidden=true; if($('#detail').hidden) $('#shade').hidden=true; return; } if(!$('#detail').hidden) closeDetail(); else $('#shade').hidden=true; } });
   // moves tab
   $('#mq').addEventListener('input',e=>{ state.mq=e.target.value; renderMoves(); });
+  $('#mreset').onclick=()=>{ Object.assign(state,{mq:'',mtype:'',mcls:'',msort:'name',mpow:0,mgen:'',mprio:''}); $('#mq').value=''; $('#mtype').value=''; $('#mcls').value=''; $('#msort').value='name'; $('#mpow').value=''; $('#mgen').value=''; $('#mprio').value=''; renderMoves(); };
+  $('#areset').onclick=()=>{ Object.assign(state,{aq:'',agen:'',asort:'name'}); $('#aq').value=''; $('#agen').value=''; $('#asort').value='name'; renderAbilities(); };
+  $('#ireset').onclick=()=>{ Object.assign(state,{iq:'',icat:'',isort:'name'}); $('#iq').value=''; $('#isort').value='name'; renderItems(); };
+  $('#evreset').onclick=()=>{ Object.assign(state,{evq:'',evamt:'',evdir:'desc',evpure:false,evtype:''}); state.evstat.clear(); $('#evq').value=''; $('#evtype').value=''; $('#evpure').checked=false; $('#evstat').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed','false')); $('#evamt').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.amt==='')); $('#evdir').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.dir==='desc')); renderEV(); };
   $('#mtype').innerHTML='<option value="">any type</option>'+TYPES.map(t=>`<option>${t}</option>`).join('');
   $('#mtype').onchange=e=>{ state.mtype=e.target.value; renderMoves(); };
   $('#mcls').onchange=e=>{ state.mcls=e.target.value; renderMoves(); };
@@ -228,12 +232,12 @@ function renderEV(){ if($('#evgame').options.length===0) $('#evgame').innerHTML=
   for(const sp of SPECIES){ if(gameSet() && !sp.forms.some(f=>inGame(f))) continue; const pk=formOf(sp); const ev=pk.ev||[0,0,0,0,0,0]; const tot=ev.reduce((x,y)=>x+y,0); if(!tot) continue;
     if(state.evstat.size && ![...state.evstat].every(i=>ev[i]>0)) continue;
     if(state.evpure && ev.filter(Boolean).length>1) continue;
-    if(state.evamt && Math.max(...ev)<+state.evamt) continue;
+    if(state.evamt){ const m=state.evstat.size?Math.max(...[...state.evstat].map(i=>ev[i])):Math.max(...ev); if(m!==+state.evamt) continue; }
     if(q && !sp.name.toLowerCase().includes(q) && !pk.types.map(T).join(' ').toLowerCase().includes(q)) continue;
     if(state.evtype && !pk.types.map(T).includes(state.evtype)) continue;
     rows.push([sp,pk,ev,tot]); }
   const key=state.evstat.size? ([,,ev])=>-Math.max(...[...state.evstat].map(i=>ev[i])) : ([,,ev,tot])=>-Math.max(...ev);
-  rows.sort((a,b)=>key(a)-key(b)||a[0].id-b[0].id);
+  rows.sort((a,b)=>(state.evdir==='asc'?key(b)-key(a):key(a)-key(b))||a[0].id-b[0].id);
   $('#evcount').textContent=`${rows.length} Pokémon${state.game!=='latest'?' in '+GAMES[state.game]:''}`;
   $('#ev').innerHTML=`<div class="evlist">${rows.slice(0,400).map(([sp,pk,ev])=>`<button class="evrow" data-go="${pk.slug}"><img loading="lazy" src="${img(pk.slug)}" alt="" width="48" height="48"><span class="evn"><b>${esc(formLabel(pk,sp))}</b><small>#${String(sp.id).padStart(4,'0')} · ${pk.types.map(T).join(' / ')}</small></span><span class="evy">${ev.map((v,i)=>v?`<span class="evb" style="background:${SC[i]}">+${v} ${STAT[i]}</span>`:'').join('')}</span></button>`).join('')}</div>${rows.length>400?'<p class="gmeta">Showing the first 400; narrow the filters to see the rest.</p>':''}`; }
 // ---------- moves tab
@@ -248,16 +252,18 @@ function tIcon(t, size){ return `<button class="ticon" type="button" title="${t}
 function dual(t1,t2){ const defs=[t1,t2].filter(Boolean); if(!defs.length) return ''; const groups={4:[],2:[],0.5:[],0.25:[],0:[]}; for(const a of TYPES){ const m=effOf(a,defs); if(m!==1) groups[m].push(a); }
   const lab={4:'Takes 4×',2:'Takes 2×',0.5:'Takes ½',0.25:'Takes ¼',0:'Immune'};
   return `<div class="dualres">${[4,2,0.5,0.25,0].filter(k=>groups[k].length).map(k=>`<div class="dline"><span class="tlab">${lab[k]}</span><span class="ticons">${groups[k].map(x=>tIcon(x,28)).join('')}</span></div>`).join('')||'<span class="gmeta">No weaknesses or resistances.</span>'}</div>`; }
-function renderChart(){ const res=!!state.chartRes; const t1=state.dual1||'', t2=state.dual2||'';
-  const rows=TYPES.map(t=>{ const weak=TYPES.filter(x=>effOf(x,[t])>1), strong=TYPES.filter(x=>effOf(t,[x])>1), resist=TYPES.filter(x=>{const m=effOf(x,[t]); return m>0&&m<1;}), immune=TYPES.filter(x=>effOf(x,[t])===0), nve=TYPES.filter(x=>{const m=effOf(t,[x]); return m>0&&m<1;}), noeff=TYPES.filter(x=>effOf(t,[x])===0);
-    const side=(arr,sub1,sub2)=>`<div class="ticons">${arr.map(x=>tIcon(x,28)).join('')||'<span class="muted">—</span>'}</div>${res?`<div class="ticons dim">${sub1.map(x=>tIcon(x,20)).join('')}${sub2.map(x=>`<span class="imm">${tIcon(x,20)}</span>`).join('')}</div>`:''}`;
-    return `<div class="trow" id="type-${t}" style="--c:${COL[t]}"><div class="tl">${side(weak,resist,immune)}</div><span class="arr">←</span><div class="tc">${tIcon(t,44)}<b>${t}</b></div><span class="arr">→</span><div class="tr">${side(strong,nve,noeff)}</div></div>`; });
-  const half=Math.ceil(rows.length/2);
-  const matrix=`<details class="tmatrix"><summary>Full 18 × 18 chart (rows attack, columns defend)</summary><div class="tblwrap"><table class="tchart"><thead><tr><th class="corner">atk ↓ / def →</th>${TYPES.map(t=>`<th>${tIcon(t,22)}</th>`).join('')}</tr></thead><tbody>${TYPES.map(a=>`<tr><th>${tIcon(a,22)}</th>${TYPES.map(d=>{ const m=effOf(a,[d]); return `<td class="m${m===2?' g':m===0.5?' r':m===0?' z':''}">${m===1?'':mult(m)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></details>`;
-  const opts=sel=>'<option value="">—</option>'+TYPES.map(x=>`<option${x===sel?' selected':''}>${x}</option>`).join('');
-  $('#chart').innerHTML=`<div class="tcontrols"><div class="dualbox"><span class="lab">Check a Pokémon's typing</span><select id="dual1">${opts(t1)}</select><span class="gmeta">+</span><select id="dual2">${opts(t2)}</select>${dual(t1,t2)}</div><label><input type="checkbox" id="chartres" ${res?'checked':''}> show resistances and immunities too</label></div>
-    <div class="tchead"><span>Weak to</span><span></span><span>Strong against</span><span>Weak to</span><span></span><span>Strong against</span></div><div class="tc2"><div class="tcol2">${rows.slice(0,half).join('')}</div><div class="tcol2">${rows.slice(half).join('')}</div></div><p class="gmeta">Left: what hits this type for double damage. Right: what this type hits for double damage. Click a symbol to jump to that type.</p>${matrix}`;
-  $('#chartres').onchange=e=>{ state.chartRes=e.target.checked; renderChart(); }; $('#dual1').onchange=e=>{ state.dual1=e.target.value; renderChart(); }; $('#dual2').onchange=e=>{ state.dual2=e.target.value; renderChart(); }; }
+function renderChart(){ const t1=state.dual1||'', t2=state.dual2||'';
+  const TS=[...TYPES].sort(); const ic=x=>tIcon(x,26); const badge=x=>`<span class="imm">${ic(x)}</span>`;
+  const cell=(main,zero,right)=>`<div class="tcell${right?' r':''}">${main.map(ic).join('')}${zero.map(badge).join('')}</div>`;
+  const rows=TS.map(t=>{ const weak=TS.filter(x=>effOf(x,[t])>1), res=TS.filter(x=>effOf(x,[t])===0.5), imm=TS.filter(x=>effOf(x,[t])===0), se=TS.filter(x=>effOf(t,[x])>1), nve=TS.filter(x=>effOf(t,[x])===0.5), no=TS.filter(x=>effOf(t,[x])===0);
+    return `<div class="trow" id="type-${t}" style="--c:${COL[t]}">${cell(res,imm,true)}${cell(weak,[],true)}<div class="tcmid"><button class="tcpill" type="button" data-ct="${t}"><span class="ticon" style="background-image:url(types/${t.toLowerCase()}.png);width:26px;height:26px"></span><b>${t}</b></button></div>${cell(se,[])}${cell(nve,no)}</div>`; });
+  const matrix=`<details class="tmatrix"><summary>Full 18 × 18 chart (rows attack, columns defend)</summary><div class="tblwrap"><table class="tchart"><thead><tr><th class="corner">atk ↓ / def →</th>${TS.map(t=>`<th>${tIcon(t,22)}</th>`).join('')}</tr></thead><tbody>${TS.map(a=>`<tr><th>${tIcon(a,22)}</th>${TS.map(d=>{ const m=effOf(a,[d]); return `<td class="m${m===2?' g':m===0.5?' r':m===0?' z':''}">${m===1?'':mult(m)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+  const opts=sel=>'<option value="">—</option>'+TS.map(x=>`<option${x===sel?' selected':''}>${x}</option>`).join('');
+  $('#chart').innerHTML=`<div class="tcontrols"><div class="dualbox"><span class="lab">Check a Pokémon's typing</span><select id="dual1">${opts(t1)}</select><span class="gmeta">+</span><select id="dual2">${opts(t2)}</select>${dual(t1,t2)}</div></div>
+    <div class="thead2"><span>Defending · damage it takes</span><span>Attacking · damage it deals</span></div>
+    <div class="trow tags"><div class="r"><i class="tag red">Resists ½×</i> <i class="tag zero">0× = immune</i></div><div class="r"><i class="tag green">Weak to 2×</i></div><div></div><div><i class="tag green">Super effective 2×</i></div><div><i class="tag red">Not very effective ½×</i> <i class="tag zero">0× = no effect</i></div></div>
+    <div class="tbody2">${rows.join('')}</div><p class="gmeta">Click a type to jump to its row.</p>${matrix}`;
+  $('#dual1').onchange=e=>{ state.dual1=e.target.value; renderChart(); }; $('#dual2').onchange=e=>{ state.dual2=e.target.value; renderChart(); }; }
 
 // ---------- mascot
 (function(){ const L=document.getElementById('logo'), B=document.getElementById('bubble'); if(!L||!B) return; const lines=["NOOIT","WeeeeZeeeeeeniew","ZIMA!","jajajajaj","Feeën!!","PjiewPjiew","Yeeeee ii yee","GEPAKT!","Scheer je weg Jan","HELP","Leyak","STOP!!"]; let t; L.addEventListener('click',()=>{ L.classList.remove('spin'); void L.offsetWidth; L.classList.add('spin'); B.textContent=lines[Math.floor(Math.random()*lines.length)]; B.hidden=false; clearTimeout(t); t=setTimeout(()=>{B.hidden=true;},2600); }); })();
