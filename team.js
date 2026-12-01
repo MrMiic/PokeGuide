@@ -15,7 +15,7 @@ function natureText(n){ const [up,down]=NATURES[n]||[null,null]; if(!up) return 
 function calcStats(b, lvl, nature){ const out={}; const [up,down]=NATURES[nature]||[null,null]; SKEY.forEach((k,i)=>{ if(k==='hp'){ out.hp=Math.floor((2*b[0]+31)*lvl/100)+lvl+10; return; } out[k]=Math.floor((Math.floor((2*b[i]+31)*lvl/100)+5)*(k===up?1.1:k===down?0.9:1)); }); return out; }
 function spOf(slug){ const pk=POKE[slug]; return pk ? SPECIES[pk.species-1] : null; }
 function tabLabel(){ const t=document.querySelector('.tab[data-tab="team"]'); const c=cur(); if(t) t.textContent = c && c.slots.length ? `My team (${c.slots.length})` : 'My team'; }
-function addToTeam(slug){ const c=cur(); if(!c){ pendingAdd=slug; location.hash='#team'; return; }
+function addToTeam(slug){ const c=cur(); if(!c){ pendingAdd=slug; go('#team'); return; }
   if(c.slots.length>=6) return; const pk=POKE[slug]; if(!pk) return;
   c.slots.push({slug, lvl:50, nature:'Hardy', ability:(pk.abilities[0]||[''])[0], item:'', moves:[], shiny:false}); saveDB(); tabLabel();
   if(state.tab==='team'){ drawSlots(); const el=document.querySelectorAll('#slots .slot')[c.slots.length-1]; if(el){ el.classList.add('flash'); el.scrollIntoView({behavior:'smooth',block:'nearest'}); } } }
@@ -92,8 +92,8 @@ $('#team').addEventListener('input',e=>{ const t=e.target;
   else if(t.dataset.f==='shiny') s.shiny=!!t.value;
   else if(t.dataset.mv!==undefined) s.moves[+t.dataset.mv]=t.value;
   saveDB(); redrawSlot(i); });
-$('#team').addEventListener('click',e=>{ const es=e.target.closest('#emptyslot'); if(es){ location.hash='#dex'; window.scrollTo({top:0,behavior:'smooth'}); return; } const mi=e.target.closest('button.mvinfo'); if(mi){ showMove(mi.dataset.mv); return; }
-  const go=e.target.closest('button[data-go]'); if(go){ location.hash='#p/'+go.dataset.go; return; }
+$('#team').addEventListener('click',e=>{ const es=e.target.closest('#emptyslot'); if(es){ go('#dex'); window.scrollTo({top:0,behavior:'smooth'}); return; } const mi=e.target.closest('button.mvinfo'); if(mi){ showMove(mi.dataset.mv); return; }
+  const gb=e.target.closest('button[data-go]'); if(gb){ go('#p/'+gb.dataset.go); return; }
   const ch=e.target.closest('button[data-char]'); if(ch){ wiz.char=ch.dataset.char; document.querySelectorAll('#team .lead').forEach(b=>b.classList.toggle('on',b.dataset.char===wiz.char)); const b=$('#wcreate'); if(b) b.disabled=!(wiz.name.trim()&&wiz.char); return; }
   const pf=e.target.closest('button[data-prof]'); if(pf){ DB.current=+pf.dataset.prof; wiz.open=false; saveDB(); teamPanel(); return; }
   if(e.target.id==='wcreate'){ if(wiz.editing){ const t=DB.trainers.find(x=>x.id===wiz.editing); if(t){ t.name=wiz.name.trim(); t.char=wiz.char; } } else { const t={id:Date.now(),name:wiz.name.trim(),char:wiz.char,slots:[]}; DB.trainers.push(t); DB.current=t.id; } wiz={open:false,name:'',char:'',editing:null}; saveDB(); teamPanel(); if(pendingAdd){ const n=pendingAdd; pendingAdd=null; addToTeam(n); } return; }

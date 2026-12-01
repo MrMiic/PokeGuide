@@ -530,6 +530,7 @@ function render(){ gymPanel(); alsoQ(); if(typeof teamPanel==='function') teamPa
   $('#fcount').textContent=active?`${active} active · ${list.length} shown`:`${list.length} shown`;
   const shown=list.slice(0,state.limit);
   $('#grid').innerHTML=(shown.length?shown.map(card).join(''):'<div class="empty">No Pokémon match these filters.</div>')+(list.length>state.limit?`<button class="btn more" id="more">Show ${Math.min(PAGE,list.length-state.limit)} more (${list.length-state.limit} left)</button>`:'');
+  const mb=$('#more'); if(mb && 'IntersectionObserver' in window){ if(!window.__moreObs) window.__moreObs=new IntersectionObserver(es=>{ const btn=$('#more'); if(btn && es.some(x=>x.isIntersecting)) btn.click(); },{rootMargin:'600px 0px'}); window.__moreObs.disconnect(); window.__moreObs.observe(mb); }
 }
 $('#grid').addEventListener('click',e=>{ if(e.target.id==='more'){ state.limit+=PAGE; const y=window.scrollY; render(); window.scrollTo(0,y); } });
 fillUntil(); syncRegionControls(); render();
