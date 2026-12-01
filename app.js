@@ -78,6 +78,7 @@ function buildFilters(){
   $('#shiny').onchange=e=>{ state.shiny=e.target.checked; renderList(); };
   document.querySelectorAll('.tab[data-tab]').forEach(b=>b.onclick=()=>{ state.tab=b.dataset.tab; location.hash='#'+state.tab; route(); });
   $('#grid').addEventListener('click',onCardClick);
+  $('#feat').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.mv) showMove(b.dataset.mv); else if(b.dataset.ab) showAbility(b.dataset.ab); });
   $('#also').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.mv) showMove(b.dataset.mv); else if(b.dataset.ab) showAbility(b.dataset.ab); else if(b.dataset.item) showItem(b.dataset.item); });
   $('#iq').addEventListener('input',e=>{ state.iq=e.target.value; renderItems(); });
   $('#evq').addEventListener('input',e=>{ state.evq=e.target.value; renderEV(); });
@@ -147,7 +148,21 @@ function also(){ const q=state.q.trim().toLowerCase(); const box=$('#also'); if(
   box.hidden=false; box.innerHTML = (mv.length?`<div class="arow"><span class="lab">Moves</span>${mv.map(([,k,m])=>`<button class="hit" data-mv="${k}" style="--c:${COL[T(m.type)]}">${m.name}<small>${T(m.type)} · ${m.power||'—'}</small></button>`).join('')}</div>`:'')
     + (ab.length?`<div class="arow"><span class="lab">Abilities</span>${ab.map(([,k,m])=>`<button class="hit" data-ab="${k}" style="--c:#6a3fa0">${m.name}</button>`).join('')}</div>`:'')
     + (it.length?`<div class="arow"><span class="lab">Items</span>${it.map(([,k,m])=>`<button class="hit" data-item="${esc(k)}" style="--c:#8a6d3b">${m.icon?`<img src="${m.icon}" alt="">`:''}${esc(k)}<small>${m.cat}</small></button>`).join('')}</div>`:''); }
-function renderList(){ also(); const list=SHOWN.slice(0,state.limit); $('#grid').innerHTML=list.map(card).join(''); $('#count').textContent = FUZZY ? `No exact match for “${state.q.trim()}” — showing ${SHOWN.length} close match${SHOWN.length===1?'':'es'}` : `${SHOWN.length} of ${SPECIES.length} Pokémon`; $('#more').hidden=SHOWN.length<=state.limit; }
+function featured(){ const q=state.q.trim().toLowerCase(); const box=$('#feat'); if(!q||q.length<3||/^#?\d+$/.test(q)){ box.hidden=true; box.innerHTML=''; return; }
+  const norm=s=>s.toLowerCase(); const cands=[];
+  for(const [k,m] of Object.entries(MOVES)){ const n=norm(m.name); cands.push([n===q?0:n.startsWith(q)?1:9,'move',k,m]); }
+  for(const [k,m] of Object.entries(ABIL)){ const n=norm(m.name); cands.push([n===q?0:n.startsWith(q)?1:9,'ability',k,m]); }
+  for(const [k,m] of Object.entries(ITEMS)){ const n=norm(k); cands.push([n===q?0:n.startsWith(q)?1:9,'item',k,m]); }
+  let best=cands.filter(c=>c[0]<9).sort((x,y)=>x[0]-y[0])[0];
+  if(!best && (FUZZY||!SHOWN.length)){ const f=cands.map(c=>[fuzzyDist(q,c[1]==='item'?c[2]:c[3].name),c]).filter(x=>x[0]<=(q.length<=5?1:2)).sort((x,y)=>x[0]-y[0])[0]; if(f) best=f[1]; }
+  const exactPokemon = !FUZZY && SHOWN.some(sp=>norm(sp.name)===q || norm(sp.name).startsWith(q));
+  if(!best || (best[0]>0 && exactPokemon)){ box.hidden=true; box.innerHTML=''; return; }
+  const [,kind,k,m]=best; let html='';
+  if(kind==='move') html=`<div class="feat" style="--c:${COL[T(m.type)]}"><div class="fk">Move</div><div class="fh"><b>${m.name}</b>${typeChip(m.type)}<span class="cls ${m.cls}">${T(m.cls)}</span></div><div class="mstats"><span>Power <b>${m.power||'—'}</b></span><span>Accuracy <b>${m.acc||'—'}</b></span><span>PP <b>${m.pp||'—'}</b></span><span>Priority <b>${m.prio>0?'+':''}${m.prio}</b></span></div><p>${esc(m.effect)}</p><button class="btn primary" data-mv="${k}">Pokémon that learn it</button></div>`;
+  else if(kind==='ability') html=`<div class="feat" style="--c:#6a3fa0"><div class="fk">Ability</div><div class="fh"><b>${m.name}</b><span class="gmeta">Gen ${m.gen}</span></div><p>${esc(m.effect)}</p><button class="btn primary" data-ab="${k}">Pokémon with this ability</button></div>`;
+  else html=`<div class="feat" style="--c:#8a6d3b"><div class="fk">Item · ${m.cat}</div><div class="fh">${m.icon?`<img src="${m.icon}" alt="">`:''}<b>${esc(k)}</b></div><p>${esc(m.desc)}${m.move?` Teaches <b>${esc(m.move)}</b>.`:''}</p></div>`;
+  box.innerHTML=html; box.hidden=false; }
+function renderList(){ featured(); also(); const list=SHOWN.slice(0,state.limit); $('#grid').innerHTML=list.map(card).join(''); $('#count').textContent = FUZZY ? `No exact match for “${state.q.trim()}” — showing ${SHOWN.length} close match${SHOWN.length===1?'':'es'}` : `${SHOWN.length} of ${SPECIES.length} Pokémon`; $('#more').hidden=SHOWN.length<=state.limit; }
 function onCardClick(e){ const f=e.target.closest('select.fsel'); if(f){ f.onchange=()=>{ state.form[+f.dataset.sp]=f.value; const sp=SPECIES[+f.dataset.sp-1]; const el=f.closest('.card'); const tmp=document.createElement('div'); tmp.innerHTML=card(sp); el.replaceWith(tmp.firstElementChild); }; return; }
   const o=e.target.closest('[data-open]'); if(o){ location.hash='#p/'+o.dataset.open; return; }
   const ab=e.target.closest('button[data-ab]'); if(ab){ showAbility(ab.dataset.ab); return; } const art=e.target.closest('.card'); if(art && !e.target.closest('select')) location.hash='#p/'+SPECIES[+art.dataset.sp-1].slug; }
