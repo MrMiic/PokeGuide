@@ -101,11 +101,16 @@ function buildFilters(){
 }
 function route(){ const h=location.hash.replace('#',''); if(h.startsWith('p/')){ state.tab='dex'; openDetail(h.slice(2)); } else { if(!$('#detail').hidden){ $('#detail').hidden=true; $('#shade').hidden=true; document.body.classList.remove('noscroll'); } if(['dex','moves','abilities','items','chart'].includes(h)) state.tab=h; } document.querySelectorAll('.tab[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===state.tab)); document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==state.tab); if(state.tab==='dex') refresh(); if(state.tab==='moves') renderMoves(); if(state.tab==='abilities') renderAbilities(); if(state.tab==='chart') renderChart(); if(state.tab==='items') renderItems(); }
 
+// ---------- fuzzy matching (only used when an exact search finds nothing)
+function lev(a,b){ const m=a.length,n=b.length; if(!m) return n; if(!n) return m; let prev=Array.from({length:n+1},(_,i)=>i); for(let i=1;i<=m;i++){ const cur=[i]; for(let j=1;j<=n;j++){ const c=a[i-1]===b[j-1]?0:1; let v=Math.min(prev[j]+1, cur[j-1]+1, prev[j-1]+c); if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]) v=Math.min(v, prev[j-1]+1); cur.push(v);} prev=cur; } return prev[n]; }
+function fuzzyDist(q, name){ const n=name.toLowerCase().replace(/[^a-z0-9]/g,''); const qq=q.replace(/[^a-z0-9]/g,''); if(!qq) return 99; const d1=lev(qq, n.slice(0, qq.length)); const d2=lev(qq, n); const d=Math.min(d1,d2); return d; }
+function fuzzyOk(q, name){ const qq=q.replace(/[^a-z0-9]/g,''); const tol = qq.length<=3?0 : qq.length<=5?1 : 2; return fuzzyDist(q,name)<=tol; }
+let FUZZY=false;
 // ---------- list
-function matches(sp){
+function matches(sp, fz){
   const pk=formOf(sp); const q=state.q.trim().toLowerCase();
   if(q){ const num=/^#?(\d+)$/.exec(q); if(num){ if(sp.id!==+num[1]) return false; }
-    else { const hay=[sp.name, sp.genus, ...sp.forms.map(f=>POKE[f]?POKE[f].form:''), ...pk.abilities.map(([a])=>(ABIL[a]||{}).name||a), ...pk.types.map(T)].join(' ').toLowerCase(); if(!hay.includes(q)) return false; } }
+    else { const hay=[sp.name, sp.genus, ...sp.forms.map(f=>POKE[f]?POKE[f].form:''), ...pk.abilities.map(([a])=>(ABIL[a]||{}).name||a), ...pk.types.map(T)].join(' ').toLowerCase(); if(!hay.includes(q)){ if(!fz) return false; if(!fuzzyOk(q, sp.name) && !sp.forms.some(f=>POKE[f]&&POKE[f].form&&fuzzyOk(q, POKE[f].form))) return false; } } }
   if(state.gens.size && !state.gens.has(sp.gen)) return false;
   if(gameSet() && !sp.forms.some(f=>inGame(f))) return false;
   if(state.tier){ const t=tierOf(pk.slug); if(!t || t.s!==state.tier) return false; }
@@ -118,7 +123,7 @@ function matches(sp){
 }
 function sortKey(sp){ const pk=formOf(sp); switch(state.sort){ case 'name': return sp.name; case 'total': return pk.stats.reduce((a,b)=>a+b,0); case 'hp': return pk.stats[0]; case 'atk': return pk.stats[1]; case 'def': return pk.stats[2]; case 'spa': return pk.stats[3]; case 'spd': return pk.stats[4]; case 'spe': return pk.stats[5]; case 'height': return pk.height; case 'weight': return pk.weight; default: return sp.id; } }
 let SHOWN=[];
-function refresh(){ if(!DATA) return; SHOWN=SPECIES.filter(matches); const d=state.dir; SHOWN.sort((a,b)=>{ const x=sortKey(a), y=sortKey(b); return (typeof x==='string' ? x.localeCompare(y) : x-y)*d || a.id-b.id; }); state.limit=60; const n=[state.q, state.gens.size, state.types.size, state.ability, state.egg, state.special, state.mins.some(Boolean)].filter(Boolean).length; $('#fcount').textContent=n?n+' active':''; renderList(); }
+function refresh(){ if(!DATA) return; FUZZY=false; SHOWN=SPECIES.filter(sp=>matches(sp,false)); const qf=state.q.trim().toLowerCase(); if(!SHOWN.length && qf.length>=3 && !/^#?\d+$/.test(qf)){ SHOWN=SPECIES.filter(sp=>matches(sp,true)); if(SHOWN.length){ FUZZY=true; SHOWN.sort((a,b)=>fuzzyDist(qf,a.name)-fuzzyDist(qf,b.name)||a.id-b.id); } } const d=state.dir; if(!FUZZY) SHOWN.sort((a,b)=>{ const x=sortKey(a), y=sortKey(b); return (typeof x==='string' ? x.localeCompare(y) : x-y)*d || a.id-b.id; }); state.limit=60; const n=[state.q, state.gens.size, state.types.size, state.ability, state.egg, state.special, state.mins.some(Boolean)].filter(Boolean).length; $('#fcount').textContent=n?n+' active':''; renderList(); }
 function card(sp){ const pk=formOf(sp); const c=COL[T(pk.types[0])]; const forms=sp.forms.length>1?`<select class="fsel" data-sp="${sp.id}">${sp.forms.map(f=>`<option value="${f}"${f===pk.slug?' selected':''}>${POKE[f].default?sp.name:POKE[f].form}</option>`).join('')}</select>`:'';
   const gb = state.game!=='latest' ? `<span class="gbadge">${state.game==='za'?'Z-A':state.game==='champions'?'Champions':'Gen '+state.game+' data'}</span>` : '';
   return `<article class="card" style="--c:${c}" data-sp="${sp.id}"><div class="chead"><span class="num">#${String(sp.id).padStart(4,'0')}</span>${forms}${gb}<span class="gen">Gen ${sp.gen}</span></div>
@@ -128,7 +133,7 @@ function card(sp){ const pk=formOf(sp); const c=COL[T(pk.types[0])]; const forms
     <div class="gmeta">${pk.abilities.length?'Abilities: '+pk.abilities.map(([a,h])=>(ABIL[a]||{name:title(a)}).name+(h?' (hidden)':'')).join(', '):'No abilities in this game'}</div><div class="tiers">${tierChips(pk)}</div>
     ${statBars(pk.stats)}<button class="btn open" data-open="${sp.slug}">Details</button></article>`; }
 function also(){ const q=state.q.trim().toLowerCase(); const box=$('#also'); if(!q || q.length<2 || /^#?\d+$/.test(q)){ box.hidden=true; box.innerHTML=''; return; }
-  const rank=(name)=>{ const n=name.toLowerCase(); return n===q?0:n.startsWith(q)?1:n.includes(q)?2:9; };
+  const rank=(name)=>{ const n=name.toLowerCase(); if(n===q) return 0; if(n.startsWith(q)) return 1; if(n.includes(q)) return 2; return (q.length>=4 && fuzzyOk(q,name)) ? 3+fuzzyDist(q,name) : 9; };
   const mv=Object.entries(MOVES).map(([k,m])=>[rank(m.name),k,m]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]||a[2].name.localeCompare(b[2].name)).slice(0,8);
   const ab=Object.entries(ABIL).map(([k,m])=>[rank(m.name),k,m]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]||a[2].name.localeCompare(b[2].name)).slice(0,8);
   const it=Object.entries(ITEMS).map(([k,m])=>[rank(k),k,m]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]||a[1].localeCompare(b[1])).slice(0,8);
@@ -136,7 +141,7 @@ function also(){ const q=state.q.trim().toLowerCase(); const box=$('#also'); if(
   box.hidden=false; box.innerHTML = (mv.length?`<div class="arow"><span class="lab">Moves</span>${mv.map(([,k,m])=>`<button class="hit" data-mv="${k}" style="--c:${COL[T(m.type)]}">${m.name}<small>${T(m.type)} · ${m.power||'—'}</small></button>`).join('')}</div>`:'')
     + (ab.length?`<div class="arow"><span class="lab">Abilities</span>${ab.map(([,k,m])=>`<button class="hit" data-ab="${k}" style="--c:#6a3fa0">${m.name}</button>`).join('')}</div>`:'')
     + (it.length?`<div class="arow"><span class="lab">Items</span>${it.map(([,k,m])=>`<button class="hit" data-item="${esc(k)}" style="--c:#8a6d3b">${m.icon?`<img src="${m.icon}" alt="">`:''}${esc(k)}<small>${m.cat}</small></button>`).join('')}</div>`:''); }
-function renderList(){ also(); const list=SHOWN.slice(0,state.limit); $('#grid').innerHTML=list.map(card).join(''); $('#count').textContent=`${SHOWN.length} of ${SPECIES.length} Pokémon`; $('#more').hidden=SHOWN.length<=state.limit; }
+function renderList(){ also(); const list=SHOWN.slice(0,state.limit); $('#grid').innerHTML=list.map(card).join(''); $('#count').textContent = FUZZY ? `No exact match for “${state.q.trim()}” — showing ${SHOWN.length} close match${SHOWN.length===1?'':'es'}` : `${SHOWN.length} of ${SPECIES.length} Pokémon`; $('#more').hidden=SHOWN.length<=state.limit; }
 function onCardClick(e){ const f=e.target.closest('select.fsel'); if(f){ f.onchange=()=>{ state.form[+f.dataset.sp]=f.value; const sp=SPECIES[+f.dataset.sp-1]; const el=f.closest('.card'); const tmp=document.createElement('div'); tmp.innerHTML=card(sp); el.replaceWith(tmp.firstElementChild); }; return; }
   const o=e.target.closest('[data-open]'); if(o){ location.hash='#p/'+o.dataset.open; return; }
   const ab=e.target.closest('button[data-ab]'); if(ab){ showAbility(ab.dataset.ab); return; } const art=e.target.closest('.card'); if(art && !e.target.closest('select')) location.hash='#p/'+SPECIES[+art.dataset.sp-1].slug; }
