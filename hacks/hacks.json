@@ -1,0 +1,13 @@
+{
+ "run-and-bun": {
+  "slug": "run-and-bun",
+  "title": "Run & Bun Guide",
+  "short": "Run & Bun",
+  "base": "Pok\u00e9mon Emerald (GBA)",
+  "version": "v1.07 (24 Apr 2023)",
+  "author": "dekzeh",
+  "data_as_of": "2026-12-01",
+  "species": 639,
+  "bosses": 29
+ }
+}
