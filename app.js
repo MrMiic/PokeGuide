@@ -17,18 +17,18 @@ const typeChip = t => { const n=T(t); return `<span class="type${DARK.has(n)?' d
 let DATA = null, MOVES = null, ABIL = null, CH = null;
 let SPECIES = [], POKE = {}, CHAINS = {}, ABIL_USERS = {}, MOVE_USERS = null;
 const GAMES = {latest:'Latest games (Scarlet / Violet era)', 1:'Gen 1 · Red / Blue / Yellow', 2:'Gen 2 · Gold / Silver / Crystal', 3:'Gen 3 · Ruby / Sapphire / Emerald / FireRed / LeafGreen', 4:'Gen 4 · Diamond / Pearl / Platinum / HeartGold / SoulSilver', 5:'Gen 5 · Black / White (2)', 6:'Gen 6 · X / Y / Omega Ruby / Alpha Sapphire', 7:'Gen 7 · Sun / Moon / Ultra / Let\'s Go', 8:'Gen 8 · Sword / Shield / BDSP / Legends Arceus', za:'Legends: Z-A (no abilities, real-time battles)', champions:'Pokémon Champions (2026 roster)'};
-let GENS = null;
+let GENS = null; let ITEMS = {};
 const state = { tab:'dex', q:'', gens:new Set(), types:new Set(), tmode:'any', ability:'', egg:'', special:'', mins:[0,0,0,0,0,0,0], sort:'id', dir:1, limit:60, form:{}, shiny:false, game:'latest', tier:'',
-  mq:'', mtype:'', mcls:'', msort:'name', aq:'', chartType:'' };
+  mq:'', mtype:'', mcls:'', msort:'name', aq:'', chartType:'', iq:'', icat:'' };
 
 // ---------- loading
 async function load(){
   const [p,m,a,c] = [self.DEX_POKEMON, self.DEX_MOVES, self.DEX_ABILITIES, self.DEX_TYPECHART]; if(!p||!m||!a||!c) throw new Error('data scripts missing');
-  DATA=p; MOVES=m; ABIL=a; CH=c; POKE=p.pokemon; CHAINS=p.chains; GENS=self.DEX_GENS||null;
+  DATA=p; MOVES=m; ABIL=a; CH=c; POKE=p.pokemon; CHAINS=p.chains; GENS=self.DEX_GENS||null; ITEMS=self.DEX_ITEMS||{};
   SPECIES = Object.values(p.species).sort((x,y)=>x.id-y.id);
   for(const s of SPECIES){ for(const f of s.forms){ const pk=POKE[f]; if(!pk) continue; pk.species=s.id; for(const [ab] of pk.abilities){ (ABIL_USERS[ab]=ABIL_USERS[ab]||new Set()).add(f); } } }
   $('#loading').hidden=true; $('#app').hidden=false;
-  buildFilters(); const gp=new URLSearchParams(location.search).get('game'); if(gp && GAMES[gp]){ state.game=gp; $('#game').value=gp; } route();
+  buildFilters(); const gp=new URLSearchParams(location.search).get('game'); if(gp && GAMES[gp]) state.game=gp; ['game','tier','sort','ability','egg','special','tmode'].forEach(id=>{ const el=$('#'+id); if(el) el.value={game:state.game,tier:'',sort:'id',ability:'',egg:'',special:'',tmode:'any'}[id]; }); $('#q').value=''; $('#shiny').checked=false; route();
 }
 function moveUsers(){ if(MOVE_USERS) return MOVE_USERS; MOVE_USERS={}; for(const [slug,pk] of Object.entries(POKE)){ const L=pk.learn; if(!L) continue; const add=(mv,how)=>{ (MOVE_USERS[mv]=MOVE_USERS[mv]||[]).push([slug,how]); }; for(const [l,mv] of L.level) add(mv,'Lv '+(l||1)); for(const mv of L.tm) add(mv,'TM'); for(const mv of L.egg) add(mv,'Egg'); for(const mv of L.tutor) add(mv,'Tutor'); } return MOVE_USERS; }
 
@@ -50,7 +50,7 @@ function tierChips(pk){ const t=tierOf(pk.slug); if(!t) return ''; if(state.game
 function history(sp){ if(!GENS) return ''; const base=POKE[formOf(sp).slug]; const rows=[]; let prev=null; for(let g=1; g<=8; g++){ const G=GENS.gens[g]; if(!G._set) G._set=new Set(G.exists); if(!G._set.has(base.slug)) continue; const o=G.ov[base.slug]||{}; const st=o.st||base.stats, ty=o.ty||base.types; const key=st.join()+'|'+ty.join(); if(key!==prev){ rows.push(`<tr><td>Gen ${g}</td><td>${st.join(' / ')}</td><td>${ty.map(typeChip).join(' ')}</td></tr>`); prev=key; } } const cur=base.stats.join()+'|'+base.types.join(); if(cur!==prev) rows.push(`<tr><td>Gen 9</td><td>${base.stats.join(' / ')}</td><td>${base.types.map(typeChip).join(' ')}</td></tr>`); return rows.length>1 ? `<h4>Changes over the generations</h4><div class="tblwrap"><table class="mv"><thead><tr><th>From</th><th>HP / Atk / Def / SpA / SpD / Spe</th><th>Types</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '<div class="gmeta">Stats and types unchanged since it was introduced.</div>'; }
 function formLabel(pk, sp){ return pk.default ? sp.name : (pk.form.includes(sp.name) ? pk.form : (/^Mega|^Primal|^Gigantamax/.test(pk.form) ? pk.form.replace(/\s*$/,'')+' '+sp.name : sp.name + ' (' + pk.form + ')')); }
 function abilityBtn(ab, hidden){ const a=ABIL[ab]||{name:title(ab)}; return `<button class="abl" data-ab="${ab}">${a.name}</button>${hidden?' <small class="muted">(hidden)</small>':''}`; }
-function moveRow(mv, lv){ const m=MOVES[mv]; if(!m) return ''; return `<tr><td>${lv!=null?(lv||'—'):''}</td><td><button class="mvn" data-mv="${mv}">${m.name}</button></td><td>${typeChip(m.type)}</td><td><span class="cls ${m.cls}">${T(m.cls)}</span></td><td>${m.power||'—'}</td><td>${m.acc||'—'}</td><td>${m.pp||'—'}</td></tr>`; }
+function moveRow(mv, lv){ const m=MOVES[mv]; if(!m) return ''; return `<tr><td>${lv!=null?(lv||'—'):''}</td><td><button class="mvn" data-mv="${mv}" style="--c:${COL[T(m.type)]}">${m.name}</button></td><td>${typeChip(m.type)}</td><td><span class="cls ${m.cls}">${T(m.cls)}</span></td><td>${m.power||'—'}</td><td>${m.acc||'—'}</td><td>${m.pp||'—'}</td></tr>`; }
 
 // ---------- filters UI
 function buildFilters(){
@@ -78,6 +78,9 @@ function buildFilters(){
   $('#shiny').onchange=e=>{ state.shiny=e.target.checked; renderList(); };
   document.querySelectorAll('.tab[data-tab]').forEach(b=>b.onclick=()=>{ state.tab=b.dataset.tab; location.hash='#'+state.tab; route(); });
   $('#grid').addEventListener('click',onCardClick);
+  $('#also').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.mv) showMove(b.dataset.mv); else if(b.dataset.ab) showAbility(b.dataset.ab); else if(b.dataset.item) showItem(b.dataset.item); });
+  $('#iq').addEventListener('input',e=>{ state.iq=e.target.value; renderItems(); });
+  $('#items').addEventListener('click',e=>{ const b=e.target.closest('button[data-item]'); if(b) showItem(b.dataset.item); const c=e.target.closest('button[data-icat]'); if(c){ state.icat=c.dataset.icat; renderItems(); } });
   $('#pop').addEventListener('click',onPopClick);
   $('#detail').addEventListener('click',onDetailClick);
   $('#popclose').onclick=()=>{ $('#pop').hidden=true; if($('#detail').hidden) $('#shade').hidden=true; };
@@ -96,7 +99,7 @@ function buildFilters(){
   $('#chart').addEventListener('click',e=>{ const b=e.target.closest('[data-ct]'); if(b){ state.chartType = state.chartType===b.dataset.ct ? '' : b.dataset.ct; renderChart(); } });
   window.addEventListener('hashchange',route);
 }
-function route(){ const h=location.hash.replace('#',''); if(h.startsWith('p/')){ state.tab='dex'; openDetail(h.slice(2)); } else { if(!$('#detail').hidden){ $('#detail').hidden=true; $('#shade').hidden=true; document.body.classList.remove('noscroll'); } if(['dex','moves','abilities','chart'].includes(h)) state.tab=h; } document.querySelectorAll('.tab[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===state.tab)); document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==state.tab); if(state.tab==='dex') refresh(); if(state.tab==='moves') renderMoves(); if(state.tab==='abilities') renderAbilities(); if(state.tab==='chart') renderChart(); }
+function route(){ const h=location.hash.replace('#',''); if(h.startsWith('p/')){ state.tab='dex'; openDetail(h.slice(2)); } else { if(!$('#detail').hidden){ $('#detail').hidden=true; $('#shade').hidden=true; document.body.classList.remove('noscroll'); } if(['dex','moves','abilities','items','chart'].includes(h)) state.tab=h; } document.querySelectorAll('.tab[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===state.tab)); document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==state.tab); if(state.tab==='dex') refresh(); if(state.tab==='moves') renderMoves(); if(state.tab==='abilities') renderAbilities(); if(state.tab==='chart') renderChart(); if(state.tab==='items') renderItems(); }
 
 // ---------- list
 function matches(sp){
@@ -124,7 +127,16 @@ function card(sp){ const pk=formOf(sp); const c=COL[T(pk.types[0])]; const forms
     <div class="gmeta">${esc(sp.genus)}${sp.legendary?' · Legendary':''}${sp.mythical?' · Mythical':''}</div>
     <div class="gmeta">${pk.abilities.length?'Abilities: '+pk.abilities.map(([a,h])=>(ABIL[a]||{name:title(a)}).name+(h?' (hidden)':'')).join(', '):'No abilities in this game'}</div><div class="tiers">${tierChips(pk)}</div>
     ${statBars(pk.stats)}<button class="btn open" data-open="${sp.slug}">Details</button></article>`; }
-function renderList(){ const list=SHOWN.slice(0,state.limit); $('#grid').innerHTML=list.map(card).join(''); $('#count').textContent=`${SHOWN.length} of ${SPECIES.length} Pokémon`; $('#more').hidden=SHOWN.length<=state.limit; }
+function also(){ const q=state.q.trim().toLowerCase(); const box=$('#also'); if(!q || q.length<2 || /^#?\d+$/.test(q)){ box.hidden=true; box.innerHTML=''; return; }
+  const rank=(name)=>{ const n=name.toLowerCase(); return n===q?0:n.startsWith(q)?1:n.includes(q)?2:9; };
+  const mv=Object.entries(MOVES).map(([k,m])=>[rank(m.name),k,m]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]||a[2].name.localeCompare(b[2].name)).slice(0,8);
+  const ab=Object.entries(ABIL).map(([k,m])=>[rank(m.name),k,m]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]||a[2].name.localeCompare(b[2].name)).slice(0,8);
+  const it=Object.entries(ITEMS).map(([k,m])=>[rank(k),k,m]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]||a[1].localeCompare(b[1])).slice(0,8);
+  if(!mv.length && !ab.length && !it.length){ box.hidden=true; box.innerHTML=''; return; }
+  box.hidden=false; box.innerHTML = (mv.length?`<div class="arow"><span class="lab">Moves</span>${mv.map(([,k,m])=>`<button class="hit" data-mv="${k}" style="--c:${COL[T(m.type)]}">${m.name}<small>${T(m.type)} · ${m.power||'—'}</small></button>`).join('')}</div>`:'')
+    + (ab.length?`<div class="arow"><span class="lab">Abilities</span>${ab.map(([,k,m])=>`<button class="hit" data-ab="${k}" style="--c:#6a3fa0">${m.name}</button>`).join('')}</div>`:'')
+    + (it.length?`<div class="arow"><span class="lab">Items</span>${it.map(([,k,m])=>`<button class="hit" data-item="${esc(k)}" style="--c:#8a6d3b">${m.icon?`<img src="${m.icon}" alt="">`:''}${esc(k)}<small>${m.cat}</small></button>`).join('')}</div>`:''); }
+function renderList(){ also(); const list=SHOWN.slice(0,state.limit); $('#grid').innerHTML=list.map(card).join(''); $('#count').textContent=`${SHOWN.length} of ${SPECIES.length} Pokémon`; $('#more').hidden=SHOWN.length<=state.limit; }
 function onCardClick(e){ const f=e.target.closest('select.fsel'); if(f){ f.onchange=()=>{ state.form[+f.dataset.sp]=f.value; const sp=SPECIES[+f.dataset.sp-1]; const el=f.closest('.card'); const tmp=document.createElement('div'); tmp.innerHTML=card(sp); el.replaceWith(tmp.firstElementChild); }; return; }
   const o=e.target.closest('[data-open]'); if(o){ location.hash='#p/'+o.dataset.open; return; }
   const ab=e.target.closest('button[data-ab]'); if(ab){ showAbility(ab.dataset.ab); return; } const art=e.target.closest('.card'); if(art && !e.target.closest('select')) location.hash='#p/'+SPECIES[+art.dataset.sp-1].slug; }
@@ -165,10 +177,16 @@ function showMove(mv){ const m=MOVES[mv]; if(!m) return; const u=(moveUsers()[mv
   $('#pop').style.setProperty('--hd', COL[T(m.type)]||'#6a3fa0'); popup('Move', m.name, `${T(m.type)} · ${T(m.cls)}`, `<div class="mstats"><span>Power <b>${m.power||'—'}</b></span><span>Accuracy <b>${m.acc||'—'}</b></span><span>PP <b>${m.pp||'—'}</b></span><span>Priority <b>${m.prio>0?'+':''}${m.prio}</b></span><span>Target <b>${title(m.target)}</b></span><span>Gen <b>${m.gen}</b></span></div><p>${esc(m.effect)}</p>`, users.length?`<div class="who">${users.slice(0,400).map(([sp,pk,how])=>`<button class="ulink" data-go="${pk.slug}"><img loading="lazy" src="${img(pk.slug)}" alt="" width="40" height="40">${esc(formLabel(pk,sp))}<small>${how}</small></button>`).join('')}${users.length>400?`<div class="gmeta">and ${users.length-400} more</div>`:''}</div>`:''); }
 function onPopClick(e){ const g=e.target.closest('button[data-go]'); if(g){ $('#pop').hidden=true; location.hash='#p/'+g.dataset.go; openDetail(g.dataset.go); } }
 
+function showItem(n){ const it=ITEMS[n]; if(!it) return; $('#pop').style.setProperty('--hd','#8a6d3b'); popup('Item', n, it.cat, `${it.icon?`<img src="${it.icon}" alt="" class="popicon">`:''}<span>${esc(it.desc)}</span>${it.move?` Teaches <b>${esc(it.move)}</b>.`:''}`, ''); }
+const ICAT_ORDER=['Held items','Berries','Battle items','Mega stones','Z-Crystals','Tera shards','Medicine'];
+function renderItems(){ const q=(state.iq||'').trim().toLowerCase(); const cats=[...new Set(Object.values(ITEMS).map(i=>i.cat))].sort((a,b)=>(ICAT_ORDER.indexOf(a)+1||99)-(ICAT_ORDER.indexOf(b)+1||99));
+  const rows=Object.entries(ITEMS).filter(([n,i])=>(!state.icat||i.cat===state.icat)&&(!q||n.toLowerCase().includes(q)||i.desc.toLowerCase().includes(q))).sort((a,b)=>cats.indexOf(a[1].cat)-cats.indexOf(b[1].cat)||a[0].localeCompare(b[0]));
+  $('#icount').textContent=rows.length+' items'; $('#icats').innerHTML=`<button class="chip" data-icat="" aria-pressed="${!state.icat}">All</button>`+cats.map(c=>`<button class="chip" data-icat="${c}" aria-pressed="${state.icat===c}">${c}</button>`).join('');
+  $('#items').innerHTML=`<div class="ilist">${rows.map(([n,i])=>`<button class="irow" data-item="${esc(n)}">${i.icon?`<img src="${i.icon}" alt="">`:'<span class="noicon"></span>'}<span><b>${esc(n)}</b><small>${i.cat}</small></span></button>`).join('')}</div>`; }
 // ---------- moves tab
 function renderMoves(){ const q=state.mq.trim().toLowerCase(); let rows=Object.entries(MOVES).filter(([k,m])=>(!q||m.name.toLowerCase().includes(q)||m.effect.toLowerCase().includes(q))&&(!state.mtype||T(m.type)===state.mtype)&&(!state.mcls||m.cls===state.mcls));
   const key={name:m=>m.name,type:m=>m.type+m.name,power:m=>-(m.power||0),acc:m=>-(m.acc||0),pp:m=>-(m.pp||0),gen:m=>m.gen}[state.msort]; rows.sort((a,b)=>{ const x=key(a[1]),y=key(b[1]); return typeof x==='string'?x.localeCompare(y):x-y; });
-  $('#mcount').textContent=rows.length+' moves'; $('#moves').innerHTML=`<div class="tblwrap"><table class="mv"><thead><tr><th>Move</th><th>Type</th><th>Cat.</th><th>Pow</th><th>Acc</th><th>PP</th><th class="eff">Effect</th></tr></thead><tbody>${rows.slice(0,600).map(([k,m])=>`<tr><td><button class="mvn" data-mv="${k}">${m.name}</button></td><td>${typeChip(m.type)}</td><td><span class="cls ${m.cls}">${T(m.cls)}</span></td><td>${m.power||'—'}</td><td>${m.acc||'—'}</td><td>${m.pp||'—'}</td><td class="eff">${esc(m.effect)}</td></tr>`).join('')}</tbody></table></div>${rows.length>600?'<p class="gmeta">Showing the first 600; narrow the search to see the rest.</p>':''}`; }
+  $('#mcount').textContent=rows.length+' moves'; $('#moves').innerHTML=`<div class="tblwrap"><table class="mv"><thead><tr><th>Move</th><th>Type</th><th>Cat.</th><th>Pow</th><th>Acc</th><th>PP</th><th class="eff">Effect</th></tr></thead><tbody>${rows.slice(0,600).map(([k,m])=>`<tr><td><button class="mvn" data-mv="${k}" style="--c:${COL[T(m.type)]}">${m.name}</button></td><td>${typeChip(m.type)}</td><td><span class="cls ${m.cls}">${T(m.cls)}</span></td><td>${m.power||'—'}</td><td>${m.acc||'—'}</td><td>${m.pp||'—'}</td><td class="eff">${esc(m.effect)}</td></tr>`).join('')}</tbody></table></div>${rows.length>600?'<p class="gmeta">Showing the first 600; narrow the search to see the rest.</p>':''}`; }
 // ---------- abilities tab
 function renderAbilities(){ const q=state.aq.trim().toLowerCase(); const rows=Object.entries(ABIL).filter(([k,a])=>!q||a.name.toLowerCase().includes(q)||a.effect.toLowerCase().includes(q)).sort((a,b)=>a[1].name.localeCompare(b[1].name));
   $('#acount').textContent=rows.length+' abilities'; $('#abilities').innerHTML=`<div class="alist">${rows.map(([k,a])=>`<button class="arow" data-ab="${k}"><b>${a.name}</b><span>${esc(a.effect)}</span><small>${(ABIL_USERS[k]||new Set()).size} Pokémon · Gen ${a.gen}</small></button>`).join('')}</div>`; }
