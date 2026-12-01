@@ -6,6 +6,10 @@
     midnight: {name:'Midnight (blue)', vars:{'--bg':'#0e1322','--panel':'#161d30','--fg':'#e8ecf5','--muted':'#9aa6c4','--line':'#273152','--soft':'#1e2740','--accent':'#6fa3ff','--accent-fg':'#0b1020','--bar':'#232c48','--chip':'#1e2740'}, dark:true},
     ember:    {name:'Ember (red)',     vars:{'--bg':'#1a1414','--panel':'#241b1b','--fg':'#f3e9e6','--muted':'#b9a39e','--line':'#3a2b2b','--soft':'#2e2323','--accent':'#ff6b4a','--accent-fg':'#1a1414','--bar':'#3a2d2d','--chip':'#2e2323'}, dark:true},
     daylight: {name:'Daylight (light)', vars:{'--bg':'#f4f6f8','--panel':'#ffffff','--fg':'#1f2430','--muted':'#5d6675','--line':'#dfe4ea','--soft':'#eaeef3','--accent':'#e3350d','--accent-fg':'#ffffff','--bar':'#e6eaef','--chip':'#eef1f5'}, dark:false},
+    ocean:    {name:'Ocean (teal)',    vars:{'--bg':'#0f1b22','--panel':'#15262e','--fg':'#e6f1f5','--muted':'#95b0ba','--line':'#24404a','--soft':'#1c333c','--accent':'#4fc3f7','--accent-fg':'#06151c','--bar':'#243d47','--chip':'#1c333c'}, dark:true},
+    sakura:   {name:'Sakura (pink)',   vars:{'--bg':'#1d1418','--panel':'#271a20','--fg':'#f6e9ee','--muted':'#b89aa6','--line':'#3d2a33','--soft':'#30222a','--accent':'#ff8fb1','--accent-fg':'#1d1418','--bar':'#3a2a32','--chip':'#30222a'}, dark:true},
+    violet:   {name:'Violet (purple)', vars:{'--bg':'#171226','--panel':'#211a36','--fg':'#eee9fb','--muted':'#a99cc9','--line':'#352b52','--soft':'#2a2244','--accent':'#b388ff','--accent-fg':'#140e22','--bar':'#342a50','--chip':'#2a2244'}, dark:true},
+    sand:     {name:'Sand (light warm)', vars:{'--bg':'#f5efe3','--panel':'#fffaf0','--fg':'#2b2419','--muted':'#7a6a55','--line':'#e4d9c6','--soft':'#f0e7d6','--accent':'#c2410c','--accent-fg':'#ffffff','--bar':'#ebe1cf','--chip':'#f1e8d8'}, dark:false},
   };
   const cs = document.currentScript; const site = (cs && cs.dataset.site) || window.__THEME_SITE || 'pokedex'; const KEY = 'theme-' + site; const DEFAULT = (cs && cs.dataset.default) || window.__THEME_DEFAULT || 'forest';
   let current = DEFAULT; try { const v = localStorage.getItem(KEY); if (v && THEMES[v]) current = v; } catch (e) {}
