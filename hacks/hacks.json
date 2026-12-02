@@ -64,5 +64,16 @@
   "data_as_of": "2026-12-02",
   "species": 480,
   "bosses": 528
+ },
+ "blaze-black-2-redux": {
+  "slug": "blaze-black-2-redux",
+  "title": "Blaze Black 2 Redux Guide",
+  "short": "Blaze Black 2 Redux",
+  "base": "Pok\u00e9mon Black 2 / White 2 (DS)",
+  "version": "v1.4.1",
+  "author": "Drayano & the Redux team",
+  "data_as_of": "2026-12-02",
+  "species": 666,
+  "bosses": 412
  }
 }
