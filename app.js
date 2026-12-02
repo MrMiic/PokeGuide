@@ -269,3 +269,5 @@ function renderChart(){ const t1=state.dual1||'', t2=state.dual2||'';
 // ---------- mascot
 (function(){ const L=document.getElementById('logo'), B=document.getElementById('bubble'); if(!L||!B) return; const lines=["NOOIT","WeeeeZeeeeeeniew","ZIMA!","jajajajaj","Feeën!!","PjiewPjiew","Yeeeee ii yee","GEPAKT!","Scheer je weg Jan","HELP","Leyak","STOP!!"]; let t; L.addEventListener('click',()=>{ L.classList.remove('spin'); void L.offsetWidth; L.classList.add('spin'); B.textContent=lines[Math.floor(Math.random()*lines.length)]; B.hidden=false; clearTimeout(t); t=setTimeout(()=>{B.hidden=true;},2600); }); })();
 load().catch(err=>{ $('#loading').textContent='Could not load the Pokédex data ('+err.message+'). Try reloading.'; });
+
+document.addEventListener('click',e=>{ const g=document.getElementById('gmenu'); if(g&&g.open&&!e.target.closest('#gmenu')) g.open=false; });
