@@ -75,5 +75,16 @@
   "data_as_of": "2026-12-02",
   "species": 666,
   "bosses": 412
+ },
+ "emerald-kaizo": {
+  "slug": "emerald-kaizo",
+  "title": "Emerald Kaizo Guide",
+  "short": "Emerald Kaizo",
+  "base": "Pok\u00e9mon Emerald (GBA)",
+  "version": "community docs 2021",
+  "author": "SinisterHoodedFigure",
+  "data_as_of": "2026-12-02",
+  "species": 410,
+  "bosses": 435
  }
 }
