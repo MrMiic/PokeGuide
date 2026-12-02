@@ -53,5 +53,16 @@
   "data_as_of": "2026-12-02",
   "species": 466,
   "bosses": 476
+ },
+ "renegade-platinum": {
+  "slug": "renegade-platinum",
+  "title": "Renegade Platinum Guide",
+  "short": "Renegade Platinum",
+  "base": "Pok\u00e9mon Platinum (DS)",
+  "version": "v1.3.0 (16 Apr 2019)",
+  "author": "Drayano",
+  "data_as_of": "2026-12-02",
+  "species": 480,
+  "bosses": 528
  }
 }
