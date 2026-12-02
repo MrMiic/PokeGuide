@@ -25,7 +25,7 @@
   }
   if (document.body) ui(); else document.addEventListener('DOMContentLoaded', ui);
 })();
-</script><link rel="icon" type="image/png" sizes="96x96" href="../../favicon.png"><link rel="apple-touch-icon" href="../../apple-touch-icon.png"><script src="data.js?v=f46a6ea7"></script></head><body><title>Quetzal Trainer Guide</title>
+</script><link rel="icon" type="image/png" sizes="96x96" href="../../favicon.png"><link rel="apple-touch-icon" href="../../apple-touch-icon.png"><script src="data.js?v=227a2fb2"></script></head><body><title>Quetzal Trainer Guide</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* layout: sticky filter rail on top, card grid below; type colours are fixed, chrome follows the theme */
@@ -700,10 +700,10 @@ const RADCSS = k => k.startsWith('hue') ? `hue-rotate(${k.slice(3)}deg)` : {inve
 let DB = { trainers:[], current:null };
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function cleanDB(d){ const tr=(Array.isArray(d.trainers)?d.trainers:[]).filter(x=>x&&typeof x==='object').slice(0,20).map(x=>({id:x.id, name:String(x.name||'').slice(0,10), char:String(x.char||''), slots:(Array.isArray(x.slots)?x.slots:[]).filter(s=>s&&typeof s==='object'&&typeof s.name==='string').slice(0,6).map(s=>({name:s.name, lvl:Math.max(1,Math.min(100,+s.lvl||5)), nature:String(s.nature||'Hardy'), ability:String(s.ability||''), item:String(s.item||''), moves:(Array.isArray(s.moves)?s.moves:[]).slice(0,4).map(m=>String(m||'')), shiny:!!s.shiny, radiant:String(s.radiant||'')}))})); return {trainers:tr, current:d.current}; }
-try { const t=JSON.parse(localStorage.getItem('quetzal-trainers')||'null'); if(t && t.trainers) DB=cleanDB(t);
-  else { const old=JSON.parse(localStorage.getItem('quetzal-team')||'null'); if(old && old.created){ DB={trainers:[{id:Date.now(),name:old.trainer.name,char:old.trainer.char,slots:old.slots||[]}],current:null}; DB.current=DB.trainers[0].id; } } } catch(e){}
+try { const t=JSON.parse(localStorage.getItem('platinum-kaizo-trainers')||'null'); if(t && t.trainers) DB=cleanDB(t);
+  else { const old=JSON.parse(localStorage.getItem('platinum-kaizo-team')||'null'); if(old && old.created){ DB={trainers:[{id:Date.now(),name:old.trainer.name,char:old.trainer.char,slots:old.slots||[]}],current:null}; DB.current=DB.trainers[0].id; } } } catch(e){}
 const cur = () => DB.trainers.find(t=>t.id===DB.current) || null;
-function saveDB(){ try{ localStorage.setItem('quetzal-trainers', JSON.stringify(DB)); }catch(e){} }
+function saveDB(){ try{ localStorage.setItem('platinum-kaizo-trainers', JSON.stringify(DB)); }catch(e){} }
 let wiz = { open:false, name:'', char:'', editing:null }; let pendingAdd = null;
 function natureText(n){ const [up,down]=NATURES[n]||[null,null]; if(!up) return 'Neutral nature: no stat changes.'; const L={atk:'Attack',def:'Defense',spa:'Sp. Atk',spd:'Sp. Def',spe:'Speed'}; return `+10% ${L[up]}, −10% ${L[down]}.`; }
 const pretty = c => c ? c.charAt(0)+c.slice(1).toLowerCase() : '';
