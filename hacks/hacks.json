@@ -97,5 +97,49 @@
   "data_as_of": "2026-12-02",
   "species": 417,
   "bosses": 264
+ },
+ "unbound": {
+  "slug": "unbound",
+  "title": "Unbound Guide",
+  "short": "Unbound",
+  "base": "Pok\u00e9mon FireRed (GBA)",
+  "version": "v2.1.1.1",
+  "author": "Skeli",
+  "data_as_of": "2026-12-02",
+  "species": 844,
+  "bosses": 341
+ },
+ "lazarus": {
+  "slug": "lazarus",
+  "title": "Lazarus Guide",
+  "short": "Lazarus",
+  "base": "Pok\u00e9mon Emerald (GBA)",
+  "version": "v2.0 (12 Feb 2026)",
+  "author": "Nemo622",
+  "data_as_of": "2026-12-02",
+  "species": 471,
+  "bosses": 218
+ },
+ "elite-redux": {
+  "slug": "elite-redux",
+  "title": "Elite Redux Guide",
+  "short": "Elite Redux",
+  "base": "Pok\u00e9mon Emerald (GBA)",
+  "version": "v2.65.5 (data export 6 Nov 2026)",
+  "author": "Darkyy92 & the Elite Redux team",
+  "data_as_of": "2026-12-02",
+  "species": 1028,
+  "bosses": 837
+ },
+ "inclement-emerald": {
+  "slug": "inclement-emerald",
+  "title": "Inclement Emerald Guide",
+  "short": "Inclement Emerald",
+  "base": "Pok\u00e9mon Emerald (GBA)",
+  "version": "v1.13 (Rebalanced build, Nov 2021)",
+  "author": "Buffel Saft",
+  "data_as_of": "2026-12-02",
+  "species": 754,
+  "bosses": 43
  }
 }
