@@ -86,5 +86,16 @@
   "data_as_of": "2026-12-02",
   "species": 410,
   "bosses": 435
+ },
+ "fire-red-omega": {
+  "slug": "fire-red-omega",
+  "title": "Fire Red Omega Guide",
+  "short": "Fire Red Omega",
+  "base": "Pok\u00e9mon FireRed (GBA)",
+  "version": "v1.0.1",
+  "author": "Drayano",
+  "data_as_of": "2026-12-02",
+  "species": 417,
+  "bosses": 264
  }
 }
