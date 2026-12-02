@@ -89,6 +89,7 @@ function buildFilters(){
   $('#evamt').addEventListener('click',e=>{ const b=e.target.closest('[data-amt]'); if(!b) return; state.evamt=b.dataset.amt; $('#evamt').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b)); renderEV(); }); $('#evdir').addEventListener('click',e=>{ const b=e.target.closest('[data-dir]'); if(!b) return; state.evdir=b.dataset.dir; $('#evdir').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b)); renderEV(); }); $('#evpure').onchange=e=>{ state.evpure=e.target.checked; renderEV(); };
   $('#evgame').onchange=e=>{ state.game=e.target.value; $('#game').value=state.game; renderEV(); };
   $('#ev').addEventListener('click',e=>{ const b=e.target.closest('[data-go]'); if(b) go('#p/'+b.dataset.go); });
+  bindMap();
   $('#items').addEventListener('click',e=>{ const b=e.target.closest('button[data-item]'); if(b) showItem(b.dataset.item); });
   $('#icats').addEventListener('click',e=>{ const c=e.target.closest('button[data-icat]'); if(c){ state.icat=c.dataset.icat; renderItems(); } });
   $('#pop').addEventListener('click',onPopClick);
@@ -118,7 +119,7 @@ function buildFilters(){
   window.addEventListener('hashchange',route); window.addEventListener('popstate',route);
 }
 function go(h){ history.pushState(null,'',h); route(); }
-function route(){ const h=location.hash.replace('#',''); if(h.startsWith('p/')){ state.tab='dex'; openDetail(h.slice(2)); } else { if(!$('#detail').hidden){ $('#detail').hidden=true; $('#shade').hidden=true; document.body.classList.remove('noscroll'); } if(['dex','moves','abilities','items','chart','ev','team'].includes(h)) state.tab=h; } document.querySelectorAll('.tab[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===state.tab)); document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==state.tab); if(state.tab==='dex') refresh(); if(state.tab==='moves') renderMoves(); if(state.tab==='abilities') renderAbilities(); if(state.tab==='chart') renderChart(); if(state.tab==='items') renderItems(); if(state.tab==='ev') renderEV(); if(typeof teamPanel==='function') teamPanel(); }
+function route(){ const h=location.hash.replace('#',''); if(h.startsWith('p/')){ state.tab='dex'; openDetail(h.slice(2)); } else { if(!$('#detail').hidden){ $('#detail').hidden=true; $('#shade').hidden=true; document.body.classList.remove('noscroll'); } if(['dex','moves','abilities','items','chart','ev','team','map'].includes(h)) state.tab=h; } document.querySelectorAll('.tab[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===state.tab)); document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==state.tab); if(state.tab==='dex') refresh(); if(state.tab==='moves') renderMoves(); if(state.tab==='abilities') renderAbilities(); if(state.tab==='chart') renderChart(); if(state.tab==='items') renderItems(); if(state.tab==='ev') renderEV(); if(state.tab==='map') renderMap(); if(typeof teamPanel==='function') teamPanel(); }
 
 // ---------- fuzzy matching (only used when an exact search finds nothing)
 function lev(a,b){ const m=a.length,n=b.length; if(!m) return n; if(!n) return m; let prev=Array.from({length:n+1},(_,i)=>i); for(let i=1;i<=m;i++){ const cur=[i]; for(let j=1;j<=n;j++){ const c=a[i-1]===b[j-1]?0:1; let v=Math.min(prev[j]+1, cur[j-1]+1, prev[j-1]+c); if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]) v=Math.min(v, prev[j-1]+1); cur.push(v);} prev=cur; } return prev[n]; }
@@ -221,12 +222,12 @@ function showMove(mv){ const m=MOVES[mv]; if(!m) return; const u=(moveUsers()[mv
   $('#pop').style.setProperty('--hd', COL[T(m.type)]||'#6a3fa0'); popup('Move', m.name, `${T(m.type)} · ${T(m.cls)}`, `<div class="mstats"><span>Power <b>${m.power||'—'}</b></span><span>Accuracy <b>${m.acc||'—'}</b></span><span>PP <b>${m.pp||'—'}</b></span><span>Priority <b>${m.prio>0?'+':''}${m.prio}</b></span><span>Target <b>${title(m.target)}</b></span><span>Gen <b>${m.gen}</b></span></div><p>${esc(m.effect)}</p>`, users.length?`${users.slice(0,400).map(([sp,pk,how])=>`<button class="ulink" data-go="${pk.slug}"><img loading="lazy" src="${img(pk.slug)}" alt="" width="40" height="40">${esc(formLabel(pk,sp))}<small>${how}</small></button>`).join('')}${users.length>400?`<div class="gmeta">and ${users.length-400} more</div>`:''}`:''); }
 function onPopClick(e){ const g=e.target.closest('button[data-go]'); if(g){ $('#pop').hidden=true; go('#p/'+g.dataset.go); openDetail(g.dataset.go); } }
 
-function showItem(n){ const it=ITEMS[n]; if(!it) return; $('#pop').style.setProperty('--hd','#8a6d3b'); popup('Item', n, it.cat, `${it.icon?`<img src="${it.icon}" alt="" class="popicon">`:''}<span>${esc(it.desc)}</span>${it.move?` Teaches <b>${esc(it.move)}</b>.`:''}`, ''); }
-const ICAT_ORDER=['Held items','Berries','Battle items','Mega stones','Z-Crystals','Tera shards','Medicine'];
+function showItem(n){ const it=ITEMS[n]; if(!it) return; $('#pop').style.setProperty('--hd','#8a6d3b'); popup('Item', n, it.sub&&it.sub!==it.cat?`${it.cat} · ${it.sub}`:it.cat, `${it.icon?`<img src="${it.icon}" alt="" class="popicon">`:''}<span>${esc(it.desc||'No description.')}</span>${it.move?` Teaches <b>${esc(it.move)}</b>.`:''}${it.cost?` <small style="color:var(--muted)">Shop price ${it.cost.toLocaleString()}.</small>`:''}`, ''); }
+const ICAT_ORDER=['Items','Medicine','Poké Balls','TMs & HMs','Berries','Battle items','Key items','Mail','Held items','Mega stones','Z-Crystals','Tera shards'];
 function renderItems(){ const q=(state.iq||'').trim().toLowerCase(); const cats=[...new Set(Object.values(ITEMS).map(i=>i.cat))].sort((a,b)=>(ICAT_ORDER.indexOf(a)+1||99)-(ICAT_ORDER.indexOf(b)+1||99));
-  const rows=Object.entries(ITEMS).filter(([n,i])=>(!state.icat||i.cat===state.icat)&&(!q||n.toLowerCase().includes(q)||i.desc.toLowerCase().includes(q))).sort((a,b)=>state.isort==='name'?a[0].localeCompare(b[0]):cats.indexOf(a[1].cat)-cats.indexOf(b[1].cat)||a[0].localeCompare(b[0]));
+  const rows=Object.entries(ITEMS).filter(([n,i])=>(!state.icat||i.cat===state.icat)&&(!q||n.toLowerCase().includes(q)||(i.desc||'').toLowerCase().includes(q)||(i.sub||'').toLowerCase().includes(q)||(i.move||'').toLowerCase().includes(q))).sort((a,b)=>state.isort==='name'?a[0].localeCompare(b[0]):cats.indexOf(a[1].cat)-cats.indexOf(b[1].cat)||a[0].localeCompare(b[0]));
   $('#icount').textContent=rows.length+' items'; $('#icats').innerHTML=`<button class="chip" data-icat="" aria-pressed="${!state.icat}">All</button>`+cats.map(c=>`<button class="chip" data-icat="${c}" aria-pressed="${state.icat===c}">${c}</button>`).join('');
-  $('#items').innerHTML=`<div class="ilist">${rows.map(([n,i])=>`<button class="irow" data-item="${esc(n)}">${i.icon?`<img src="${i.icon}" alt="">`:'<span class="noicon"></span>'}<span><b>${esc(n)}</b><small>${i.cat}</small></span></button>`).join('')}</div>`; }
+  $('#items').innerHTML=`<div class="ilist">${rows.map(([n,i])=>`<button class="irow" data-item="${esc(n)}">${i.icon?`<img src="${i.icon}" alt="">`:'<span class="noicon"></span>'}<span><b>${esc(n)}</b>${i.move?` <span class="muted">${esc(i.move)}</span>`:''}<small>${esc(i.sub&&i.sub!==i.cat?i.sub:i.cat)}</small></span></button>`).join('')}</div>`; }
 // ---------- EV training tab
 function renderEV(){ if($('#evgame').options.length===0) $('#evgame').innerHTML=Object.entries(GAMES).map(([k,v])=>`<option value="${k}">${v}</option>`).join(''); $('#evgame').value=state.game;
   const q=state.evq.trim().toLowerCase(); const rows=[];
@@ -268,6 +269,47 @@ function renderChart(){ const t1=state.dual1||'', t2=state.dual2||'';
 
 // ---------- mascot
 (function(){ const L=document.getElementById('logo'), B=document.getElementById('bubble'); if(!L||!B) return; const lines=["NOOIT","WeeeeZeeeeeeniew","ZIMA!","jajajajaj","Feeën!!","PjiewPjiew","Yeeeee ii yee","GEPAKT!","Scheer je weg Jan","HELP","Leyak","STOP!!"]; let t; L.addEventListener('click',()=>{ L.classList.remove('spin'); void L.offsetWidth; L.classList.add('spin'); B.textContent=lines[Math.floor(Math.random()*lines.length)]; B.hidden=false; clearTimeout(t); t=setTimeout(()=>{B.hidden=true;},2600); }); })();
+// ---------- Maps tab: every region map of the guides, with a game picker per area
+const MAPST = { regions:null, catches:{}, region:'', game:'', loc:'', loading:false };
+const GAMES_LIST = () => (self.DEX_GAMES||[]);
+function slugOf(name){ const hit=SPECIES.find(sp=>sp.name===name); if(hit) return hit.slug; const f=Object.values(POKE).find(x=>x.name===name); return f?f.slug:name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-$/,''); }
+async function loadMapData(){ if(MAPST.regions) return; MAPST.loading=true; const r=await fetch('maps/regions.json'); MAPST.regions=await r.json();
+  await Promise.all(GAMES_LIST().map(async g=>{ try{ const x=await fetch(g.catches); MAPST.catches[g.key]=x.ok?await x.json():{}; }catch(e){ MAPST.catches[g.key]={}; } })); MAPST.loading=false; }
+function mapKeys(){ return Object.keys(MAPST.regions||{}); }
+function mapTitle(k){ return MAPST.regions[k].title; }
+function gamesWith(title, sec){ return GAMES_LIST().filter(g=>{ const c=MAPST.catches[g.key]||{}; return c[title] && (!sec || c[title][sec]); }); }
+function dRects(M, name){ const u=M.unit||8, [ox,oy]=M.off||[0,0]; if(M.shapes && M.shapes[name]) return M.shapes[name]; const b=M.secs[name]; return b?[[(b[0]+ox)*u,(b[1]+oy)*u,b[2]*u,b[3]*u]]:[]; }
+function bindMap(){ const panel=document.querySelector('[data-panel="map"]'); if(!panel) return;
+  panel.addEventListener('click',e=>{ const r=e.target.closest('button[data-mreg]'); if(r){ MAPST.region=r.dataset.mreg; MAPST.loc=''; renderMap(); return; }
+    const g=e.target.closest('button[data-mgame]'); if(g){ MAPST.game=g.dataset.mgame; renderMap(); return; }
+    const l=e.target.closest('button[data-mloc]'); if(l){ MAPST.loc=l.dataset.mloc; renderMap(); $('#dmaplist').scrollIntoView({behavior:'smooth',block:'start'}); return; }
+    const pk=e.target.closest('button[data-go]'); if(pk){ go('#p/'+pk.dataset.go); return; }
+    if(e.target.id==='dmaploc'){ MAPST.loc=''; renderMap(); } });
+  $('#dmapsvg').addEventListener('click',e=>{ const t=e.target.closest('[data-loc]'); if(!t||!t.classList.contains('on')) return; MAPST.loc = MAPST.loc===t.dataset.loc ? '' : t.dataset.loc; renderMap(); }); }
+async function renderMap(){ if(!MAPST.regions){ $('#dmapnote').textContent='Loading the maps…'; await loadMapData(); if(state.tab!=='map') return; }
+  const keys=mapKeys(); if(!keys.includes(MAPST.region)) MAPST.region=keys[0]; const M=MAPST.regions[MAPST.region]; const title=mapTitle(MAPST.region);
+  $('#dmapregs').innerHTML=keys.map(k=>`<button class="chip" data-mreg="${k}" aria-pressed="${k===MAPST.region}">${mapTitle(k)}</button>`).join('');
+  const gs=gamesWith(title); if(MAPST.game && !gs.some(g=>g.key===MAPST.game)) MAPST.game='';
+  $('#dmapgames').innerHTML=`<button class="chip" data-mgame="" aria-pressed="${!MAPST.game}">All games</button>`+gs.map(g=>`<button class="chip" data-mgame="${g.key}" aria-pressed="${g.key===MAPST.game}">${esc(g.name)}</button>`).join('');
+  $('#dmapnote').textContent = gs.length ? `${gs.length} guide${gs.length===1?'':'s'} on this site cover ${title}. Click a green area to see what each game has there.` : `No guide on this site covers ${title} yet.`;
+  const imgEl=$('#dmapimg'); const src='maps/'+M.img; if(imgEl.getAttribute('src')!==src) imgEl.setAttribute('src',src); $('#dmapsvg').setAttribute('viewBox',`0 0 ${M.w} ${M.h}`);
+  const sel=MAPST.game?gs.filter(g=>g.key===MAPST.game):gs; const has=new Set(); sel.forEach(g=>Object.keys((MAPST.catches[g.key]||{})[title]||{}).forEach(x=>has.add(x)));
+  if(MAPST.loc && !M.secs[MAPST.loc]) MAPST.loc='';
+  const names=Object.keys(M.secs).sort((a,b)=>{ const A=dRects(M,a).reduce((t,r)=>t+r[2]*r[3],0), B=dRects(M,b).reduce((t,r)=>t+r[2]*r[3],0); return B-A; });
+  let svg='';
+  for(const name of names){ const on=has.has(name), isSel=MAPST.loc===name; const rects=dRects(M,name); if(!rects.length) continue;
+    svg+=`<g class="sec${on?' on':''}${isSel?' sel':''}" data-loc="${esc(name)}">${rects.map(([x,y,w,h])=>`<rect x="${x+0.25}" y="${y+0.25}" width="${Math.max(w-0.5,0.5)}" height="${Math.max(h-0.5,0.5)}" rx="1"/>`).join('')}<title>${esc(name)}${on?'':' (nothing to catch)'}</title></g>`; }
+  if(MAPST.loc){ const rects=dRects(M,MAPST.loc); const x0=Math.min(...rects.map(r=>r[0])), x1=Math.max(...rects.map(r=>r[0]+r[2])), y0=Math.min(...rects.map(r=>r[1])); svg+=`<text class="lbl" x="${(x0+x1)/2}" y="${y0-3}" text-anchor="middle" style="font-size:${Math.max(6,Math.round(M.w/32))}px">${esc(MAPST.loc)}</text>`; }
+  $('#dmapsvg').innerHTML=svg; $('#dmaptitle').textContent=title+' — in-game map'; $('#dmaploc').hidden=!MAPST.loc; $('#dmaploc').textContent=MAPST.loc?`Clear ${MAPST.loc}`:'';
+  const list=$('#dmaplist');
+  if(!MAPST.loc){ const all=names.filter(n=>has.has(n)).map(n=>[n, sel.filter(g=>((MAPST.catches[g.key]||{})[title]||{})[n]).length]).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}));
+    list.innerHTML=all.length?`<div class="maplist"><h3>Areas with wild Pokémon</h3><div class="gmeta">${all.length} areas on the ${esc(title)} map. The number is how many games have something there.</div><div class="mall">${all.map(([n,c])=>`<button data-mloc="${esc(n)}">${esc(n)}<small>${c}</small></button>`).join('')}</div></div>`:''; return; }
+  const here=gamesWith(title, MAPST.loc); const cur=here.find(g=>g.key===MAPST.game)||here[0]; if(!cur){ list.innerHTML=`<div class="maplist"><h3>${esc(MAPST.loc)}</h3><div class="gmeta">No game has wild Pokémon here.</div></div>`; return; }
+  const rows=(MAPST.catches[cur.key][title]||{})[MAPST.loc]||[]; const byLoc=new Map(); rows.forEach(r=>{ const k=r[5]||MAPST.loc; if(!byLoc.has(k)) byLoc.set(k,[]); byLoc.get(k).push(r); });
+  const row=r=>{ const sl=slugOf(r[0]); return `<button class="mrow" data-go="${esc(sl)}"><img loading="lazy" src="${img(sl)}" alt="" onerror="this.style.visibility='hidden'"><span><b>${esc(r[0])}</b><small>${esc(r[1])}${r[2]==null?'':' · Lv '+(r[2]===r[3]?r[2]:r[2]+'–'+r[3])}${r[4]?' · '+esc(r[4]):''}</small></span></button>`; };
+  const sections=[...byLoc.entries()].sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true})).map(([loc,rs])=>(byLoc.size>1||loc!==MAPST.loc?`<div class="msub">${esc(loc)}</div>`:'')+rs.map(row).join('')).join('');
+  const uniq=new Set(rows.map(r=>r[0])).size;
+  list.innerHTML=`<div class="maplist"><h3>${esc(MAPST.loc)}</h3><div class="gchips">${here.map(g=>`<button class="chip" data-mgame="${g.key}" aria-pressed="${g.key===cur.key}">${esc(g.name)}</button>`).join('')}</div><div class="gmeta">${esc(cur.name)}: ${uniq} Pokémon · ${rows.length} encounter${rows.length===1?'':'s'} · <a href="${cur.href}">open the ${esc(cur.name)} guide</a></div><div class="mrows">${sections}</div></div>`; }
 load().catch(err=>{ $('#loading').textContent='Could not load the Pokédex data ('+err.message+'). Try reloading.'; });
 
 document.addEventListener('click',e=>{ const g=document.getElementById('gmenu'); if(g&&g.open&&!e.target.closest('#gmenu')) g.open=false; });
