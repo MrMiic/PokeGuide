@@ -20,5 +20,16 @@
   "data_as_of": "2026-12-02",
   "species": 937,
   "bosses": 54
+ },
+ "emerald-imperium": {
+  "slug": "emerald-imperium",
+  "title": "Emerald Imperium Guide",
+  "short": "Emerald Imperium",
+  "base": "Pok\u00e9mon Emerald (GBA)",
+  "version": "v1.3.1 (Sep 2025)",
+  "author": "iriv24",
+  "data_as_of": "2026-12-02",
+  "species": 940,
+  "bosses": 762
  }
 }
