@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /_mock/
+
+Sitemap: https://mypokeguide.com/sitemap.xml
