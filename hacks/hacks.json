@@ -31,5 +31,16 @@
   "data_as_of": "2026-12-02",
   "species": 940,
   "bosses": 762
+ },
+ "platinum-kaizo": {
+  "slug": "platinum-kaizo",
+  "title": "Platinum Kaizo Guide",
+  "short": "Platinum Kaizo",
+  "base": "Pok\u00e9mon Platinum (DS)",
+  "version": "Final / Nightmare Update (16 Apr 2026)",
+  "author": "SinisterHoodedFigure & Mr. Keating",
+  "data_as_of": "2026-12-03",
+  "species": 480,
+  "bosses": 349
  }
 }
