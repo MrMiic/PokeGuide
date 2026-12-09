@@ -335,7 +335,7 @@ function stash(buf, name) { const u = new Uint8Array(buf); let s = ''; for (let 
 function takeStash() { let j = null; try { j = sessionStorage.getItem('pg-pending-save'); if (j) sessionStorage.removeItem('pg-pending-save'); } catch (e) {} if (!j) return null; try { const o = JSON.parse(j); const bin = atob(o.b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { name: o.name, buf: u.buffer }; } catch (e) { return null; } }
 return { parse, detect, match, gameOf, stash, takeStash, statsOf, fits, identify, GUIDES, locName, levelOf, expAt, NATURES, G3, MOVES, moveName: id => MOVES[id] || '' };
 })();
-</script><link rel="icon" type="image/png" sizes="96x96" href="../../favicon.png"><link rel="apple-touch-icon" href="../../apple-touch-icon.png"><script src="data.js?v=3180a904"></script></head><body><meta name="claude:viewport-fit-sides" content="cover">
+</script><link rel="icon" type="image/png" sizes="96x96" href="../../favicon.png"><link rel="apple-touch-icon" href="../../apple-touch-icon.png"><script src="data.js?v=fa53e8cd"></script></head><body><meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* layout: sticky filter rail on top, card grid below; type colours are fixed, chrome follows the theme */
 :root {
