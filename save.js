@@ -180,12 +180,26 @@ function pk3c(src, o) {
     ivs: [iv & 31, (iv >>> 5) & 31, (iv >>> 10) & 31, (iv >>> 20) & 31, (iv >>> 25) & 31, (iv >>> 15) & 31], isEgg: !!((iv >>> 30) & 1), hiddenAbility: !!(iv >>> 31), ability: (iv >>> 31) ? 2 : (pid & 1), nature: pid % 25, natureName: NATURES[pid % 25], gender: 3,
     shiny: (((otid >>> 16) ^ (otid & 0xFFFF) ^ (pid >>> 16) ^ (pid & 0xFFFF)) < 8), checksumOk: true, uncertain: true };
 }
+function pk3q(d, o) { // Pokémon Quetzal: plain data, substructs in order, current HP in an 8-byte prefix
+  const pid = u32(d, o), otid = u32(d, o + 4); if (!pid && !otid) return null; const G = o + 0x28, A = o + 0x34, E = o + 0x40, M = o + 0x4C;
+  const species = u16(d, G) & 0x7FF; if (!species) return null; const iv = u32(d, M + 4), orig = u16(d, M + 2), rib = u32(d, M + 8);
+  const m = { gen: 3, layout: 'quetzal', pid, otid, tid: otid & 0xFFFF, sid: otid >>> 16, species, nat: species <= 905 ? species : 0, item: (u32(d, G) >>> 16) & 0x3FF, exp: u32(d, G + 4) & 0x1FFFFF, friendship: d[G + 9],
+    nick: str3(d, o + 8, 10), otName: str3(d, o + 0x14, 7), moves: [u16(d, A) & 0x7FF, u16(d, A + 2) & 0x7FF, u16(d, A + 4) & 0x7FF, u16(d, A + 6) & 0x7FF].filter(Boolean),
+    evs: [d[E], d[E + 1], d[E + 2], d[E + 4], d[E + 5], d[E + 3]], ivs: [iv & 31, (iv >>> 5) & 31, (iv >>> 10) & 31, (iv >>> 20) & 31, (iv >>> 25) & 31, (iv >>> 15) & 31],
+    pokerus: d[M], metLoc: d[M + 1], metLevel: orig & 0x7F, metGame: (orig >>> 7) & 15, ball: (orig >>> 11) & 15, otGender: orig >>> 15, isEgg: !!((iv >>> 30) & 1), fateful: !!(rib & 1),
+    ability: (rib >>> 29) & 3, checksumOk: true, uncertain: true };
+  m.hiddenAbility = m.ability === 2; m.nature = (pid % 25) ^ ((d[o + 0x12] >>> 3) & 31); m.natureName = NATURES[m.nature % 25] || 'Hardy'; m.gender = 3;
+  m.shiny = (((otid >>> 16) ^ (otid & 0xFFFF) ^ (pid >>> 16) ^ (pid & 0xFFFF)) < 8);
+  m.exp = 0; // the experience field is not where vanilla keeps it; the level is used instead
+  m.hp = d[o + 0x23] | (d[o + 0x24] << 8); m.level = d[o + 0x58]; m.stats = [u16(d, o + 0x5A), u16(d, o + 0x5C), u16(d, o + 0x5E), u16(d, o + 0x62), u16(d, o + 0x64), u16(d, o + 0x60)];
+  return m; }
 function g3sectors(b, dataSize) {
   // returns {slot:{id→offset}, counter} for the best slot
-  const slots = [];
+  const slots = []; let per = 14; // Quetzal keeps 16 sectors per slot (ids 0-15)
+  for (let p = 0; p < 32; p++) { const o = p * 0x1000; if (o + 0x1000 > b.length) break; if (u32(b, o + 0xFF8) === 0x08012025 && u16(b, o + 0xFF4) > 13 && u16(b, o + 0xFF4) < 16) per = 16; }
   for (let s = 0; s < 2; s++) { const map = {}; let counter = -1, ok = true, n = 0;
-    for (let p = 0; p < 14; p++) { const o = (s * 14 + p) * 0x1000; if (o + 0x1000 > b.length) { ok = false; break; } if (u32(b, o + 0xFF8) !== 0x08012025) continue; const id = u16(b, o + 0xFF4); if (id > 13) continue; map[id] = o; n++; counter = u32(b, o + 0xFFC); }
-    if (ok && n === 14) slots.push({ map, counter }); }
+    for (let p = 0; p < per; p++) { const o = (s * per + p) * 0x1000; if (o + 0x1000 > b.length) { ok = false; break; } if (u32(b, o + 0xFF8) !== 0x08012025) continue; const id = u16(b, o + 0xFF4); if (id > 15) continue; map[id] = o; if (id <= 13) n++; counter = u32(b, o + 0xFFC); }
+    if (ok && n === 14) slots.push({ map, counter, per }); }
   if (!slots.length) return null; if (slots.length === 1) return slots[0];
   const [a, c] = slots; if (a.counter === 0xFFFFFFFF && c.counter === 0) return c; if (c.counter === 0xFFFFFFFF && a.counter === 0) return a; return c.counter > a.counter ? c : a;
 }
@@ -194,6 +208,12 @@ function parseG3(b, opts) {
   const hack = (opts && opts.hack) || {}; const DS = hack.sector || 3968; const sl = g3sectors(b, DS); if (!sl) return null;
   const chunk = (ids) => { const out = new Uint8Array(DS * ids.length); ids.forEach((id, i) => { if (sl.map[id] != null) out.set(b.subarray(sl.map[id], sl.map[id] + DS), i * DS); }); return out; };
   const small = chunk([0]), large = chunk([1, 2, 3, 4]), store = chunk([5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  if (sl.per === 16) { // Pokémon Quetzal
+    const out = { gen: 3, game: 'E', base: 'Pokémon Quetzal', layout: 'quetzal', warn: [], party: [], boxes: [], currentBox: 0 };
+    out.trainer = { name: str3(small, 0, 7), gender: 'M', tid: u16(small, 0x0A), sid: u16(small, 0x0C), hours: null, minutes: null, money: null, badges: null, dexCaught: null, dexSeen: null };
+    const n = Math.min(6, u32(large, 0x6A4)); for (let i = 0; i < n; i++) { const m = pk3q(large, 0x6A8 + 104 * i); if (m) { m.metLocName = null; out.party.push(m); } }
+    out.warn.push('Quetzal saves: only the party is read so far (its boxes and met locations use a layout this site does not know yet), so your trainer is created but nothing is placed on the map.');
+    return out; }
   const code = u32(small, 0xAC); const game = code === 1 ? 'FRLG' : code === 0 ? 'RS' : 'E'; const fr = game === 'FRLG';
   const key = fr ? u32(small, 0xF20) : game === 'E' ? code : 0;
   const layout = hack.layout || ''; const out = { gen: 3, game, base: fr ? 'Pokémon FireRed / LeafGreen' : game === 'E' ? 'Pokémon Emerald' : 'Pokémon Ruby / Sapphire', warn: [], party: [], boxes: [], layout };
@@ -247,7 +267,7 @@ const GUIDES = [
   { slug: 'inclement-emerald', name: 'Inclement Emerald', path: 'hacks/inclement-emerald/', game: 'E', layout: 'expansion' },
   { slug: 'lazarus', name: 'Lazarus', path: 'hacks/lazarus/', game: 'E', layout: 'expansion' },
   { slug: 'emerald-kaizo', name: 'Emerald Kaizo', path: 'hacks/emerald-kaizo/', game: 'E', layout: 'vanilla' },
-  { slug: 'quetzal', name: 'Quetzal', path: 'quetzal/', game: 'E', layout: 'expansion' },
+  { slug: 'quetzal', name: 'Quetzal', path: 'quetzal/', game: 'E', layout: 'quetzal' },
   { slug: 'elite-redux', name: 'Elite Redux', path: 'hacks/elite-redux/', game: 'E', layout: 'custom' },
   { slug: 'emerald-imperium', name: 'Emerald Imperium', path: 'hacks/emerald-imperium/', game: 'E', layout: 'custom' },
   { slug: 'radical-red', name: 'Radical Red', path: 'hacks/radical-red/', game: 'FRLG', layout: 'cfru' },
@@ -263,7 +283,8 @@ function detect(buf) { // which game and which save layout a file most likely is
   let r; try { r = parse(buf, {}); } catch (e) { return { error: 'This file could not be read (' + e.message + ').' }; } if (r.error) return r;
   const d = { game: r.game === 'RS' ? 'E' : r.game, gen: r.gen, layout: 'ds', r };
   if (r.gen === 3) { const party = r.party; const okOf = R => R.party.length ? R.party.filter(m => m.checksumOk).length / R.party.length : 0; const maxSp = Math.max(0, ...r.all.map(m => m.species || 0));
-    if (r.all.some(m => m.layout === 'compressed')) d.layout = 'compressed';
+    if (r.layout === 'quetzal') d.layout = 'quetzal';
+    else if (r.all.some(m => m.layout === 'compressed')) d.layout = 'compressed';
     else if (okOf(r) < 0.5) { let c = null; try { c = parse(buf, { hack: { layout: 'cfru', sector: 4080 } }); } catch (e) {} if (c && !c.error && okOf(c) >= 0.5) { d.layout = 'cfru'; d.r = c; } else d.layout = 'unknown'; }
     else d.layout = maxSp > 411 ? 'expansion' : 'vanilla'; }
   return d; }
