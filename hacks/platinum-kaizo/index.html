@@ -25,7 +25,253 @@
   }
   if (document.body) ui(); else document.addEventListener('DOMContentLoaded', ui);
 })();
-</script><link rel="icon" type="image/png" sizes="96x96" href="../../favicon.png"><link rel="apple-touch-icon" href="../../apple-touch-icon.png"><script src="data.js?v=69ee1428"></script></head><body><meta name="claude:viewport-fit-sides" content="cover">
+</script><script>/* PokeGuide save reader: GBA (Ruby/Sapphire/Emerald/FireRed/LeafGreen bases) and DS (Diamond/Pearl/Platinum, HeartGold/SoulSilver, Black/White, Black 2/White 2 bases).
+   Reads a save file in the browser and returns the trainer, the party and the PC boxes. Nothing leaves the browser.
+   Offsets follow PKHeX and the pret decompilations. Species ids are the game's own ids; the caller maps them to Pokémon. */
+window.PGSave = (() => {
+const NATURES = ['Hardy','Lonely','Brave','Adamant','Naughty','Bold','Docile','Relaxed','Impish','Lax','Timid','Hasty','Serious','Jolly','Naive','Modest','Mild','Quiet','Bashful','Rash','Calm','Gentle','Sassy','Careful','Quirky'];
+const u8 = (b, o) => b[o];
+const u16 = (b, o) => b[o] | (b[o + 1] << 8);
+const u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+const pop = n => { let c = 0; while (n) { c += n & 1; n >>>= 1; } return c; };
+const bits = (b, o, n) => { let c = 0; for (let i = 0; i < n; i++) c += pop(b[o + i]); return c; };
+function crc16(b, o, n) { let c = 0xFFFF; for (let i = 0; i < n; i++) { c ^= b[o + i] << 8; for (let k = 0; k < 8; k++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; } return c; }
+
+// ---------- location names ----------
+const rng = (p, a, b) => { const o = []; for (let i = a; i <= b; i++) o.push(p + i); return o; };
+const LOC4 = ['Mystery Zone','Twinleaf Town','Sandgem Town','Floaroma Town','Solaceon Town','Celestic Town','Jubilife City','Canalave City','Oreburgh City','Eterna City','Hearthome City','Pastoria City','Veilstone City','Sunyshore City','Snowpoint City','Pokémon League']
+  .concat(rng('Route ', 201, 230))
+  .concat(['Oreburgh Mine','Valley Windworks','Eterna Forest','Fuego Ironworks','Mt. Coronet','Spear Pillar','Great Marsh','Solaceon Ruins','Victory Road','Pal Park','Amity Square','Ravaged Path','Floaroma Meadow','Oreburgh Gate','Fullmoon Island','Sendoff Spring','Turnback Cave','Flower Paradise','Snowpoint Temple','Wayward Cave','Ruin Maniac Cave','Maniac Tunnel','Trophy Garden','Iron Island','Old Chateau','Galactic HQ','Verity Lakefront','Valor Lakefront','Acuity Lakefront','Spring Path','Lake Verity','Lake Valor','Lake Acuity','Newmoon Island','Battle Tower','Fight Area','Survival Area','Resort Area','Stark Mountain','Seabreak Path','Hall of Origin','Verity Cavern','Valor Cavern','Acuity Cavern','Jubilife TV','Pokétch Co.','GTS','Trainers’ School','Mining Museum','Flower Shop','Cycle Shop','Contest Hall','Poffin House','Foreign Building','Pokémon Day Care','Veilstone Store','Game Corner','Canalave Library','Vista Lighthouse','Sunyshore Market','Pokémon Mansion','Footstep House','Café','Grand Lake','Restaurant','Battle Park','Battle Frontier','Battle Factory','Battle Castle','Battle Arcade','Battle Hall','Distortion World','Global Terminal','Villa','Battleground','Rotom’s Room','T.G. Eterna Bldg','Iron Ruins','Iceberg Ruins','Rock Peak Ruins'])
+  .concat(['New Bark Town','Cherrygrove City','Violet City','Azalea Town','Cianwood City','Goldenrod City','Olivine City','Ecruteak City','Mahogany Town','Lake of Rage','Blackthorn City','Mt. Silver','Pallet Town','Viridian City','Pewter City','Cerulean City','Lavender Town','Vermilion City','Celadon City','Fuchsia City','Cinnabar Island','Indigo Plateau','Saffron City'])
+  .concat(rng('Route ', 1, 48))
+  .concat(['Diglett’s Cave','Mt. Moon','Cerulean Cave','Rock Tunnel','Power Plant','Safari Zone','Seafoam Islands','Sprout Tower','Bell Tower','Burned Tower','National Park','Radio Tower','Ruins of Alph','Union Cave','Slowpoke Well','Lighthouse','Team Rocket HQ','Ilex Forest','Goldenrod Tunnel','Mt. Mortar','Ice Path','Whirl Islands','Mt. Silver Cave','Dark Cave','Victory Road','Dragon’s Den','Tohjo Falls','Viridian Forest','Pokéathlon Dome','S.S. Aqua','Safari Zone Gate','Cliff Cave','Frontier Access','Bellchime Trail','Sinjoh Ruins','Embedded Tower','Pokéwalker','Cliff Edge Gate']);
+const LOC4X = { 2000:'Day-Care Couple', 2001:'Link trade', 2002:'Link trade', 2003:'Kanto', 2004:'Johto', 2005:'Hoenn', 2006:'Sinnoh', 2008:'Distant land', 2009:'Traveling Man', 2010:'Riley', 2011:'Cynthia', 2012:'Mystery Zone', 2013:'Mr. Pokémon', 2014:'Primo' };
+const LOC5 = ['','Mystery Zone','Faraway place','Entralink','Nuvema Town','Accumula Town','Striaton City','Nacrene City','Castelia City','Nimbasa City','Driftveil City','Mistralton City','Icirrus City','Opelucid City']
+  .concat(rng('Route ', 1, 18))
+  .concat(['Dreamyard','Pinwheel Forest','Desert Resort','Relic Castle','PWT','Chargestone Cave','Twist Mountain','Dragonspiral Tower','Victory Road','Lacunosa Town','Undella Town','Anville Town','Pokémon League','N’s Castle','Royal Unova','Gear Station','Battle Subway','Musical Theater','Black City','White Forest','Unity Tower','Wellspring Cave','Mistralton Cave','Rumination Field','Celestial Tower','Moor of Icirrus','Shopping Mall','Challenger’s Cave','Poké Transfer Lab','Giant Chasm','Liberty Garden','P2 Laboratory','Skyarrow Bridge','Driftveil Drawbridge','Tubeline Bridge','Village Bridge','Marvelous Bridge','Entralink','Abundant Shrine','Undella Bay','Lostlorn Forest','Trial Chamber','Guidance Chamber','Entree Forest'])
+  .concat(['Nimbasa City','Driftveil City','Mistralton City','Icirrus City','Opelucid City','Nuvema Town','White Forest','Black City','Cold Storage','Chargestone Cave','Twist Mountain','Dragonspiral Tower','Giant Chasm','Driftveil Drawbridge','Tubeline Bridge','Village Bridge','Marvelous Bridge','Route 5','Route 6','Route 7','Route 8','Route 9','Route 11','Route 12','Route 13','Route 14','Route 15','Route 16','Lacunosa Town','Undella Town'])
+  .concat(['Accumula Gate','Undella Gate','Nacrene Gate','Castelia Gate','Nimbasa Gate','Opelucid Gate','Black Gate','White Gate','Bridge Gate','Route Gate','Abyssal Ruins','Aspertia City','Virbank City','Humilau City','Pokéstar Studios','Join Avenue','Floccesy Town','Lentimas Town','Route 19','Route 20','Route 21','Route 22','Route 23','Castelia Sewers','Floccesy Ranch','Virbank Complex','Reversal Mountain','Strange House','Victory Road','Plasma Frigate','Relic Passage','Clay Tunnel','','White Treehollow','Black Tower','Seaside Cave','Cave of Being','Hidden Grotto','Marine Tube','Virbank Gate','Aspertia Gate','Nature Preserve','Medal Office','Underground Ruins','Rock Peak Chamber','Iceberg Chamber','Iron Chamber','Pledge Grove']);
+const LOC5X = { 30001:'Poké Transfer', 30002:'Link trade', 30003:'Link trade', 30004:'Kanto', 30005:'Johto', 30006:'Hoenn', 30007:'Sinnoh', 30008:'Distant land', 30014:'Entralink', 30015:'Pokémon Dream Radar', 60001:'Stranger', 60002:'Day-Care Couple', 60003:'Pokémon Breeder' };
+function locName(gen, id, game) {
+  if (gen === 5) return id in LOC5X ? LOC5X[id] : (id >= 40000 ? 'Event' : (LOC5[id] || ''));
+  if (gen === 4) { if (id === 36 && game !== 'B2W2') return 'Cold Storage'; return id in LOC4X ? LOC4X[id] : (id >= 3000 ? 'Event' : (LOC4[id] || '')); }
+  if (gen === 3) return G3.loc(game, id);
+  return '';
+}
+
+// ---------- gen 4 text ----------
+const G4PUNCT = { 0x19F:'Œ',0x1A0:'œ',0x1A1:'Ş',0x1A2:'ş',0x1A3:'ª',0x1A4:'º',0x1A8:'$',0x1A9:'¡',0x1AA:'¿',0x1AB:'!',0x1AC:'?',0x1AD:',',0x1AE:'.',0x1AF:'…',0x1B0:'·',0x1B1:'/',0x1B2:'‘',0x1B3:'’',0x1B4:'“',0x1B5:'”',0x1B6:'„',0x1B7:'«',0x1B8:'»',0x1B9:'(',0x1BA:')',0x1BB:'♂',0x1BC:'♀',0x1BD:'+',0x1BE:'-',0x1BF:'*',0x1C0:'#',0x1C1:'=',0x1C2:'&',0x1C3:'~',0x1C4:':',0x1C5:';',0x1D0:'@',0x1D1:'♪',0x1D2:'%',0x1DE:' ',0x1E9:'_',0xE000:' ' };
+function g4char(v) {
+  if (v >= 0x121 && v <= 0x12A) return String.fromCharCode(48 + v - 0x121);
+  if (v >= 0x12B && v <= 0x144) return String.fromCharCode(65 + v - 0x12B);
+  if (v >= 0x145 && v <= 0x15E) return String.fromCharCode(97 + v - 0x145);
+  if (v >= 0x15F && v <= 0x19E) return String.fromCharCode(0xC0 + v - 0x15F);
+  if (v >= 0xA2 && v <= 0xAB) return String.fromCharCode(48 + v - 0xA2);
+  if (v >= 0xAC && v <= 0xC5) return String.fromCharCode(65 + v - 0xAC);
+  if (v >= 0xC6 && v <= 0xDF) return String.fromCharCode(97 + v - 0xC6);
+  if (v === 1) return ' ';
+  return G4PUNCT[v] || '?';
+}
+function str4(b, o, max) { let s = ''; for (let i = 0; i < max; i++) { const v = u16(b, o + i * 2); if (v === 0xFFFF || v === 0) break; s += g4char(v); } return s; }
+function str5(b, o, max) { let s = ''; for (let i = 0; i < max; i++) { const v = u16(b, o + i * 2); if (v === 0xFFFF || v === 0) break; s += v === 0x246D ? '♂' : v === 0x246E ? '♀' : String.fromCharCode(v); } return s; }
+
+// ---------- gen 4/5 Pokémon ----------
+const SHUF45 = [[0,1,2,3],[0,1,3,2],[0,2,1,3],[0,3,1,2],[0,2,3,1],[0,3,2,1],[1,0,2,3],[1,0,3,2],[2,0,1,3],[3,0,1,2],[2,0,3,1],[3,0,2,1],[1,2,0,3],[1,3,0,2],[2,1,0,3],[3,1,0,2],[2,3,0,1],[3,2,0,1],[1,2,3,0],[1,3,2,0],[2,1,3,0],[3,1,2,0],[2,3,1,0],[3,2,1,0]];
+function lcg(d, a, e, seed) { for (let i = a; i + 1 < e; i += 2) { seed = (Math.imul(0x41C64E6D, seed) + 0x6073) >>> 0; const x = seed >>> 16; d[i] ^= x & 0xFF; d[i + 1] ^= (x >> 8) & 0xFF; } }
+function decrypt45(src, o, len) {
+  const d = new Uint8Array(src.subarray(o, o + len)); const pid = u32(d, 0), chk = u16(d, 6);
+  lcg(d, 8, 136, chk); if (len > 136) lcg(d, 136, len, pid);
+  const sv = (pid >>> 13) & 31, row = SHUF45[sv % 24], out = new Uint8Array(d);
+  for (let blk = 0; blk < 4; blk++) out.set(d.subarray(8 + 32 * row[blk], 40 + 32 * row[blk]), 8 + 32 * blk);
+  return out;
+}
+function pk45(src, o, gen, party, game) {
+  const len = party ? (gen === 5 ? 220 : 236) : 136; const d = decrypt45(src, o, len);
+  const species = u16(d, 8); if (!species) return null;
+  let sum = 0; for (let i = 8; i < 136; i += 2) sum = (sum + u16(d, i)) & 0xFFFF;
+  const pid = u32(d, 0), tid = u16(d, 0x0C), sid = u16(d, 0x0E), iv = u32(d, 0x38), b40 = d[0x40];
+  const m = {
+    gen, species, pid, item: u16(d, 0x0A), tid, sid, exp: u32(d, 0x10), friendship: d[0x14], abilityId: d[0x15],
+    moves: [u16(d, 0x28), u16(d, 0x2A), u16(d, 0x2C), u16(d, 0x2E)].filter(x => x),
+    ivs: [iv & 31, (iv >>> 5) & 31, (iv >>> 10) & 31, (iv >>> 20) & 31, (iv >>> 25) & 31, (iv >>> 15) & 31],
+    isEgg: !!((iv >>> 30) & 1), nicknamed: !!((iv >>> 31) & 1),
+    fateful: !!(b40 & 1), gender: (b40 >> 1) & 3, form: b40 >> 3,
+    nick: gen === 5 ? str5(d, 0x48, 10) : str4(d, 0x48, 10),
+    otName: gen === 5 ? str5(d, 0x68, 7) : str4(d, 0x68, 7),
+    version: d[0x5F], otGender: d[0x84] >> 7, metLevel: d[0x84] & 0x7F,
+    shiny: ((tid ^ sid ^ (pid >>> 16) ^ (pid & 0xFFFF)) < 8), checksumOk: sum === u16(d, 6), hiddenAbility: false,
+  };
+  m.evs = [d[0x18], d[0x19], d[0x1A], d[0x1C], d[0x1D], d[0x1B]]; // HP Atk Def SpA SpD Spe
+  if (gen === 5) { m.nature = d[0x41]; m.hiddenAbility = !!(d[0x42] & 1); m.metLoc = u16(d, 0x80); m.eggLoc = u16(d, 0x7E); m.ball = d[0x83]; }
+  else { m.nature = pid % 25; m.metLoc = u16(d, 0x46) || u16(d, 0x80); m.eggLoc = u16(d, 0x44) || u16(d, 0x7E); m.ball = (game === 'HGSS' && d[0x86]) ? d[0x86] : d[0x83]; }
+  m.natureName = NATURES[m.nature] || 'Hardy'; m.metLocName = locName(gen, m.metLoc, game);
+  if (party) { m.level = d[0x8C]; m.hp = u16(d, 0x8E); m.stats = [u16(d, 0x90), u16(d, 0x92), u16(d, 0x94), u16(d, 0x98), u16(d, 0x9A), u16(d, 0x96)]; }
+  return m;
+}
+
+// ---------- gen 4 ----------
+const G4GAMES = [ { key:'DP', gen:0xC100, sto:0x121E0, stoStart:0xC100, foot:0x14, t1:0x64, party:0x98, dex:0x12DC, boxOff:4, boxStride:0xFF0, boxNames:0x11EE4, curBox:0 },
+  { key:'Pt', gen:0xCF2C, sto:0x121E4, stoStart:0xCF2C, foot:0x14, t1:0x68, party:0xA0, dex:0x1328, boxOff:4, boxStride:0xFF0, boxNames:0x11EE4, curBox:0 },
+  { key:'HGSS', gen:0xF628, sto:0x12310, stoStart:0xF700, foot:0x10, t1:0x64, party:0x98, dex:0x12B8, boxOff:0, boxStride:0x1000, boxNames:0x12008, curBox:0x12000 } ];
+function footerOk(b, start, len) { if (start + len > b.length) return false; return u32(b, start + len - 0xC) === len && [0x20060623, 0x20070903].includes(u32(b, start + len - 8)); }
+function pickCopy(b, start, len, foot) {
+  const ok0 = footerOk(b, start, len), ok1 = footerOk(b, start + 0x40000, len); if (ok0 !== ok1) return ok0 ? 0 : 1; if (!ok0) return -1;
+  const c0 = u32(b, start + len - foot), c1 = u32(b, start + 0x40000 + len - foot);
+  if (c0 === 0xFFFFFFFF && c1 !== 0xFFFFFFFE) return 1; if (c1 === 0xFFFFFFFF && c0 !== 0xFFFFFFFE) return 0; return c1 > c0 ? 1 : 0;
+}
+function parseG4(b) {
+  const G = G4GAMES.find(g => footerOk(b, 0, g.gen) || footerOk(b, 0x40000, g.gen)); if (!G) return null;
+  const gi = pickCopy(b, 0, G.gen, G.foot), si = pickCopy(b, G.stoStart, G.sto, G.foot); if (gi < 0) return null;
+  const g = gi ? 0x40000 : 0, s = (si > 0 ? 0x40000 : 0) + G.stoStart; const t = G.t1;
+  const out = { gen: 4, game: G.key, base: { DP:'Pokémon Diamond / Pearl', Pt:'Pokémon Platinum', HGSS:'Pokémon HeartGold / SoulSilver' }[G.key], warn: [], party: [], boxes: [] };
+  out.trainer = { name: str4(b, g + t, 7), tid: u16(b, g + t + 0x10), sid: u16(b, g + t + 0x12), money: u32(b, g + t + 0x14), gender: b[g + t + 0x18] ? 'F' : 'M',
+    badges: pop(b[g + t + 0x1A]) + (G.key === 'HGSS' ? pop(b[g + t + 0x1F]) : 0), hours: u16(b, g + t + 0x22), minutes: b[g + t + 0x24], dexCaught: bits(b, g + G.dex + 4, 0x40), dexSeen: bits(b, g + G.dex + 0x44, 0x40) };
+  const n = Math.min(6, b[g + G.party - 4]); for (let i = 0; i < n; i++) { const m = pk45(b, g + G.party + 236 * i, 4, true, G.key); if (m) out.party.push(m); }
+  if (si < 0) { out.warn.push('The PC boxes could not be read.'); return out; }
+  for (let bx = 0; bx < 18; bx++) { const box = { name: str4(b, s + G.boxNames + bx * 40, 10) || 'Box ' + (bx + 1), mons: [] };
+    for (let sl = 0; sl < 30; sl++) { const m = pk45(b, s + G.boxOff + bx * G.boxStride + sl * 136, 4, false, G.key); if (m) { m.slot = sl; box.mons.push(m); } } out.boxes.push(box); }
+  out.currentBox = b[s + G.curBox];
+  return out;
+}
+
+// ---------- gen 5 ----------
+function parseG5(b) {
+  const V = [ { key:'B2W2', main:0x26000, chk:0x94, misc:0x21100, dex:0x21400 }, { key:'BW', main:0x24000, chk:0x8C, misc:0x21200, dex:0x21600 } ];
+  let G = null, base = 0;
+  for (const v of V) { for (const off of [0, v.main]) { const f = off + v.main - 0x100; if (f + v.chk + 2 <= b.length && crc16(b, f, v.chk) === u16(b, f + v.chk + 0xE)) { if (!G) { G = v; base = off; } else if (G === v && off !== base) { /* second copy exists: keep copy 0 like PKHeX */ } } } if (G) break; }
+  if (!G) return null;
+  const out = { gen: 5, game: G.key, base: G.key === 'B2W2' ? 'Pokémon Black 2 / White 2' : 'Pokémon Black / White', warn: [], party: [], boxes: [] };
+  const t = base + 0x19400;
+  out.trainer = { name: str5(b, t + 4, 7), tid: u16(b, t + 0x14), sid: u16(b, t + 0x16), gender: b[t + 0x21] ? 'F' : 'M', hours: u16(b, t + 0x24), minutes: b[t + 0x26],
+    money: u32(b, base + G.misc), badges: pop(b[base + G.misc + 4]), dexCaught: bits(b, base + G.dex + 8, 0x54), dexSeen: bits(b, base + G.dex + 0x5C, 0x54), version: b[t + 0x1F] };
+  const n = Math.min(6, b[base + 0x18E04]); for (let i = 0; i < n; i++) { const m = pk45(b, base + 0x18E08 + 220 * i, 5, true, G.key); if (m) out.party.push(m); }
+  for (let bx = 0; bx < 24; bx++) { const box = { name: str5(b, base + 4 + 0x28 * bx, 10) || 'Box ' + (bx + 1), mons: [] };
+    for (let sl = 0; sl < 30; sl++) { const m = pk45(b, base + 0x400 + bx * 0x1000 + sl * 136, 5, false, G.key); if (m) { m.slot = sl; box.mons.push(m); } } out.boxes.push(box); }
+  out.currentBox = b[base];
+  return out;
+}
+
+const G3 = {};
+// ---------- gen 3 ----------
+const G3CH = (() => { const t = new Array(256).fill('?'); const set = (o, s) => { for (let i = 0; i < s.length; i++) t[o + i] = s[i]; };
+  set(0x00, ' '); set(0x01, 'ÀÁÂÇÈÉÊËÌ'); set(0x0B, 'ÎÏÒÓÔŒÙÚÛÑßàá'); set(0x19, 'çèéêëì'); set(0x20, 'îïòóôœùúûñºª'); set(0x2D, '&+'); t[0x35] = '='; t[0x36] = ';';
+  t[0x51] = '¿'; t[0x52] = '¡'; t[0x5A] = 'Í'; t[0x5B] = '%'; t[0x5C] = '('; t[0x5D] = ')'; t[0x68] = 'â'; t[0x6F] = 'í'; t[0x85] = '<'; t[0x86] = '>';
+  set(0xA1, '0123456789'); set(0xAB, '!?.-·'); t[0xB0] = '…'; t[0xB1] = '“'; t[0xB2] = '”'; t[0xB3] = '‘'; t[0xB4] = '’'; t[0xB5] = '♂'; t[0xB6] = '♀'; t[0xB7] = '$'; t[0xB8] = ','; t[0xB9] = '×'; t[0xBA] = '/';
+  set(0xBB, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'); set(0xD5, 'abcdefghijklmnopqrstuvwxyz'); t[0xF0] = ':'; set(0xF1, 'ÄÖÜäöü'); return t; })();
+function str3(b, o, n) { let s = ''; for (let i = 0; i < n; i++) { const c = b[o + i]; if (c === 0xFF) break; s += G3CH[c]; } return s.replace(/\?+$/, m => m); }
+const HOENN_IDX = [252,253,254,255,256,257,258,259,260,261,262,263,264,265,266,267,268,269,270,271,272,273,274,275,290,291,292,276,277,285,286,327,278,279,283,284,320,321,300,301,352,343,344,299,324,302,339,340,370,341,342,349,350,318,319,328,329,330,296,297,309,310,322,323,363,364,365,331,332,361,362,337,338,298,325,326,311,312,303,307,308,333,334,360,355,356,315,287,288,289,316,317,357,293,294,295,366,367,368,359,353,354,336,335,369,304,305,306,351,313,314,345,346,347,348,280,281,282,371,372,373,374,375,376,377,378,379,382,383,384,380,381,385,386,358];
+function g3nat(idx) { if (idx >= 1 && idx <= 251) return idx; if (idx >= 277 && idx <= 411) return HOENN_IDX[idx - 277]; return 0; }
+const LOC3H = ['Littleroot Town','Oldale Town','Dewford Town','Lavaridge Town','Fallarbor Town','Verdanturf Town','Pacifidlog Town','Petalburg City','Slateport City','Mauville City','Rustboro City','Fortree City','Lilycove City','Mossdeep City','Sootopolis City','Ever Grande City'].concat(rng('Route ', 101, 134))
+  .concat(['Underwater (Route 124)','Underwater (Route 126)','Underwater (Route 127)','Underwater (Route 128)','Underwater (Sootopolis)','Granite Cave','Mt. Chimney','Safari Zone','Battle Frontier','Petalburg Woods','Rusturf Tunnel','Abandoned Ship','New Mauville','Meteor Falls','Meteor Falls','Mt. Pyre','Aqua Hideout','Shoal Cave','Seafloor Cavern','Underwater (Seafloor Cavern)','Victory Road','Mirage Island','Cave of Origin','Southern Island','Fiery Path','Fiery Path','Jagged Pass','Jagged Pass','Sealed Chamber','Underwater (Route 134)','Scorched Slab','Island Cave','Desert Ruins','Ancient Tomb','Inside of Truck','Sky Pillar','Secret Base','Ferry']);
+const LOC3K = ['Pallet Town','Viridian City','Pewter City','Cerulean City','Lavender Town','Vermilion City','Celadon City','Fuchsia City','Cinnabar Island','Indigo Plateau','Saffron City','Route 4','Route 10'].concat(rng('Route ', 1, 25))
+  .concat(['Viridian Forest','Mt. Moon','S.S. Anne','Underground Path','Underground Path','Diglett’s Cave','Victory Road','Rocket Hideout','Silph Co.','Pokémon Mansion','Safari Zone','Pokémon League','Rock Tunnel','Seafoam Islands','Pokémon Tower','Cerulean Cave','Power Plant','One Island','Two Island','Three Island','Four Island','Five Island','Seven Island','Six Island','Kindle Road','Treasure Beach','Cape Brink','Bond Bridge','Three Isle Port','Sevii Isle 6','Sevii Isle 7','Sevii Isle 8','Sevii Isle 9','Resort Gorgeous','Water Labyrinth','Five Isle Meadow','Memorial Pillar','Outcast Island','Green Path','Water Path','Ruin Valley','Trainer Tower','Canyon Entrance','Sevault Canyon','Tanoby Ruins','Sevii Isle 22','Sevii Isle 23','Sevii Isle 24','Navel Rock','Mt. Ember','Berry Forest','Icefall Cave','Rocket Warehouse','Trainer Tower','Dotted Hole','Lost Cave','Pattern Bush','Altering Cave','Tanoby Chambers','Three Isle Path','Tanoby Key','Birth Island','Monean Chamber','Liptoo Chamber','Weepth Chamber','Dilford Chamber','Scufib Chamber','Rixy Chamber','Viapois Chamber','Ember Spa','Celadon Dept.']);
+const LOC3E = ['Aqua Hideout','Magma Hideout','Mirage Tower','Birth Island','Faraway Island','Artisan Cave','Marine Cave','Underwater (Marine Cave)','Terra Cave','Underwater (Route 105)','Underwater (Route 125)','Underwater (Route 129)','Desert Underpass','Altering Cave','Navel Rock','Trainer Hill'];
+G3.loc = (game, id) => { if (id === 0xFD) return 'Gift egg'; if (id === 0xFE) return 'In-game trade'; if (id === 0xFF) return 'Event'; if (id < 0x58) return LOC3H[id] || ''; if (id <= 0xC4) return LOC3K[id - 0x58] || ''; if (game !== 'FRLG' && id <= 0xD4) return LOC3E[id - 0xC5] || ''; return ''; };
+const ORDER3 = SHUF45; // same 24 orderings: ORDER3[pid%24][position] = substructure type (0 growth, 1 attacks, 2 evs, 3 misc)
+function pk3(src, o, party, hint) {
+  const d = new Uint8Array(src.subarray(o, o + (party ? 100 : 80))); const pid = u32(d, 0), otid = u32(d, 4); if (!pid && !otid && !d[0x13]) return null;
+  if (!(d[0x13] & 2) && !party) { /* no species flag: still try, some hacks do not set it */ }
+  const key = pid ^ otid; for (let i = 0x20; i < 0x50; i += 4) { const v = u32(d, i) ^ key; d[i] = v & 255; d[i + 1] = (v >>> 8) & 255; d[i + 2] = (v >>> 16) & 255; d[i + 3] = (v >>> 24) & 255; }
+  let sum = 0; for (let i = 0x20; i < 0x50; i += 2) sum = (sum + u16(d, i)) & 0xFFFF;
+  const ord = ORDER3[pid % 24], pos = [0, 0, 0, 0]; for (let i = 0; i < 4; i++) pos[ord[i]] = i;
+  const G = 0x20 + 12 * pos[0], A = 0x20 + 12 * pos[1], E = 0x20 + 12 * pos[2], M = 0x20 + 12 * pos[3];
+  const g0 = u32(d, G), g1 = u32(d, G + 4), orig = u16(d, M + 2), iv = u32(d, M + 4), rib = u32(d, M + 8);
+  const sp16 = u16(d, G), exp32 = g1; const exp = hint === 'expansion' || hint === 'compressed';
+  let layout = hint === 'compressed' ? 'compressed' : hint === 'cfru' ? 'vanilla' : ((sp16 > 2000 || exp32 > 2000000 || u16(d, G + 2) > 1500) ? 'compressed' : 'vanilla');
+  const m = { gen: 3, pid, otid, tid: otid & 0xFFFF, sid: otid >>> 16, lang: d[0x12] & (layout === 'compressed' ? 7 : 255), isEgg: !!((iv >>> 30) & 1) || !!(d[0x13] & 4), badEgg: !!(d[0x13] & 1),
+    nick: str3(d, 8, 10), otName: str3(d, 0x14, 7), checksumOk: sum === u16(d, 0x1C), layout,
+    evs: [d[E], d[E + 1], d[E + 2], d[E + 4], d[E + 5], d[E + 3]], ivs: [iv & 31, (iv >>> 5) & 31, (iv >>> 10) & 31, (iv >>> 20) & 31, (iv >>> 25) & 31, (iv >>> 15) & 31],
+    pokerus: d[M], metLoc: d[M + 1], metLevel: orig & 0x7F, metGame: (orig >>> 7) & 15, otGender: orig >>> 15, fateful: !!(rib >>> 31), ability: 0, hiddenAbility: false, friendship: d[G + 9] };
+  if (layout === 'compressed') {
+    m.species = g0 & 0x7FF; m.item = (g0 >>> 16) & 0x3FF; m.exp = g1 & 0x1FFFFF; m.ball = u16(d, G + 10) & 63;
+    m.moves = [u16(d, A) & 0x7FF, u16(d, A + 2) & 0x7FF, u16(d, A + 4) & 0x7FF, u16(d, A + 6) & 0x7FF].filter(x => x);
+    const nm = ((g1 >>> 21) & 255), nm2 = (u16(d, G + 10) >>> 6) & 255; if (nm && nm !== 0xFF) m.nick += G3CH[nm]; if (nm && nm !== 0xFF && nm2 && nm2 !== 0xFF) m.nick += G3CH[nm2];
+    m.nature = (pid % 25) ^ ((d[0x12] >>> 3) & 31); m.ability = (rib >>> 29) & 3; m.hiddenAbility = m.ability === 2;
+    m.shinyFlip = !!((u16(d, 0x1E) >>> 14) & 1);
+  } else {
+    m.species = sp16; m.item = u16(d, G + 2); m.exp = g1; m.moves = [u16(d, A), u16(d, A + 2), u16(d, A + 4), u16(d, A + 6)].filter(x => x);
+    m.nature = pid % 25; const ab2 = (rib >>> 29) & 3; m.ball = ((orig >>> 11) & 15) || (u16(d, G + 10) & 31) || d[G + 10];
+    if (exp) { m.ability = ab2; m.hiddenAbility = ab2 === 2; } else if (hint === 'cfru') { m.hiddenAbility = !!(iv >>> 31); m.ability = m.hiddenAbility ? 2 : (pid & 1); } else { m.ability = (iv >>> 31) & 1; }
+  }
+  m.shiny = (((otid >>> 16) ^ (otid & 0xFFFF) ^ (pid >>> 16) ^ (pid & 0xFFFF)) < 8) !== !!m.shinyFlip;
+  m.natureName = NATURES[m.nature % 25]; m.gender = 3; // decided by the site from the gender ratio
+  if (party) { m.level = d[0x54]; m.hp = u16(d, 0x56); m.stats = [u16(d, 0x58), u16(d, 0x5A), u16(d, 0x5C), u16(d, 0x60), u16(d, 0x62), u16(d, 0x5E)]; }
+  return m;
+}
+// CFRU compressed box Pokémon (58 bytes, not encrypted)
+function pk3c(src, o) {
+  const d = src.subarray(o, o + 58); const pid = u32(d, 0), otid = u32(d, 4), species = u16(d, 0x1C); if (!species || !pid) return null;
+  const mv = u32(d, 0x28), orig = u16(d, 0x36), iv = u32(d, 0x38);
+  return { gen: 3, layout: 'cfru-box', pid, otid, tid: otid & 0xFFFF, sid: otid >>> 16, lang: d[0x12], nick: str3(d, 8, 10), otName: str3(d, 0x14, 7), species, item: u16(d, 0x1E), exp: u32(d, 0x20), friendship: d[0x25], ball: d[0x26],
+    moves: [mv & 0x3FF, (mv >>> 10) & 0x3FF, (mv >>> 20) & 0x3FF, u16(d, 0x2C) & 0x3FF].filter(x => x), evs: [d[0x2E], d[0x2F], d[0x30], d[0x32], d[0x33], d[0x31]], pokerus: d[0x34], metLoc: d[0x35], metLevel: orig & 0x7F, metGame: (orig >>> 7) & 15, otGender: orig >>> 15,
+    ivs: [iv & 31, (iv >>> 5) & 31, (iv >>> 10) & 31, (iv >>> 20) & 31, (iv >>> 25) & 31, (iv >>> 15) & 31], isEgg: !!((iv >>> 30) & 1), hiddenAbility: !!(iv >>> 31), ability: (iv >>> 31) ? 2 : (pid & 1), nature: pid % 25, natureName: NATURES[pid % 25], gender: 3,
+    shiny: (((otid >>> 16) ^ (otid & 0xFFFF) ^ (pid >>> 16) ^ (pid & 0xFFFF)) < 8), checksumOk: true, uncertain: true };
+}
+function g3sectors(b, dataSize) {
+  // returns {slot:{id→offset}, counter} for the best slot
+  const slots = [];
+  for (let s = 0; s < 2; s++) { const map = {}; let counter = -1, ok = true, n = 0;
+    for (let p = 0; p < 14; p++) { const o = (s * 14 + p) * 0x1000; if (o + 0x1000 > b.length) { ok = false; break; } if (u32(b, o + 0xFF8) !== 0x08012025) continue; const id = u16(b, o + 0xFF4); if (id > 13) continue; map[id] = o; n++; counter = u32(b, o + 0xFFC); }
+    if (ok && n === 14) slots.push({ map, counter }); }
+  if (!slots.length) return null; if (slots.length === 1) return slots[0];
+  const [a, c] = slots; if (a.counter === 0xFFFFFFFF && c.counter === 0) return c; if (c.counter === 0xFFFFFFFF && a.counter === 0) return a; return c.counter > a.counter ? c : a;
+}
+function parseG3(b, opts) {
+  if (b.length === 0x20010) b = b.subarray(0, 0x20000); if (b.length !== 0x20000 && b.length !== 0x10000) return null;
+  const hack = (opts && opts.hack) || {}; const DS = hack.sector || 3968; const sl = g3sectors(b, DS); if (!sl) return null;
+  const chunk = (ids) => { const out = new Uint8Array(DS * ids.length); ids.forEach((id, i) => { if (sl.map[id] != null) out.set(b.subarray(sl.map[id], sl.map[id] + DS), i * DS); }); return out; };
+  const small = chunk([0]), large = chunk([1, 2, 3, 4]), store = chunk([5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  const code = u32(small, 0xAC); const game = code === 1 ? 'FRLG' : code === 0 ? 'RS' : 'E'; const fr = game === 'FRLG';
+  const key = fr ? u32(small, 0xF20) : game === 'E' ? code : 0;
+  const layout = hack.layout || ''; const out = { gen: 3, game, base: fr ? 'Pokémon FireRed / LeafGreen' : game === 'E' ? 'Pokémon Emerald' : 'Pokémon Ruby / Sapphire', warn: [], party: [], boxes: [], layout };
+  const flagsOff = fr ? 0xEE0 : 0x1270, badgeByte = fr ? large[0xFE4] : ((large[0x137C] >> 7) | (large[0x137D] << 1)) & 0xFF;
+  out.trainer = { name: str3(small, 0, 7), gender: small[8] ? 'F' : 'M', tid: u16(small, 0x0A), sid: u16(small, 0x0C), hours: u16(small, 0x0E), minutes: small[0x10],
+    money: (u32(large, fr ? 0x290 : 0x490) ^ key) >>> 0, badges: pop(badgeByte), dexCaught: bits(small, 0x28, 49), dexSeen: bits(small, 0x5C, 49) };
+  if (out.trainer.money > 9999999) out.trainer.money = null;
+  const pc = fr ? 0x34 : 0x234, po = fr ? 0x38 : 0x238, n = Math.min(6, large[pc]);
+  for (let i = 0; i < n; i++) { const m = pk3(large, po + 100 * i, true, layout === 'cfru' ? 'cfru' : layout === 'compressed' ? 'compressed' : layout === 'expansion' ? 'expansion' : ''); if (m) out.party.push(m); }
+  if (layout === 'cfru') {
+    out.warn.push('Radical Red and Unbound saves: boxes 20 to 25 cannot be read yet, and box data is read on a best-effort basis.');
+    for (let bx = 0; bx < 19; bx++) { const box = { name: 'Box ' + (bx + 1), mons: [] }; for (let s = 0; s < 30; s++) { const m = pk3c(store, 4 + (bx * 30 + s) * 58); if (m) { m.slot = s; box.mons.push(m); } } out.boxes.push(box); }
+  } else {
+    const nb = hack.boxes || 14;
+    for (let bx = 0; bx < nb; bx++) { const box = { name: str3(store, 4 + nb * 2400 + bx * 9, 8) || 'Box ' + (bx + 1), mons: [] }; for (let s = 0; s < 30; s++) { const m = pk3(store, 4 + (bx * 30 + s) * 80, false, layout === 'compressed' ? 'compressed' : layout === 'expansion' ? 'expansion' : ''); if (m && m.species) { m.slot = s; box.mons.push(m); } } out.boxes.push(box); }
+  }
+  out.currentBox = store[0];
+  for (const m of out.party.concat(out.boxes.flatMap(x => x.mons))) { m.metLocName = G3.loc(game, m.metLoc); m.nat = (layout === 'expansion' || layout === 'compressed') ? (m.species <= 905 ? m.species : 0) : g3nat(m.species); }
+  return out;
+}
+
+// ---------- wrappers ----------
+function unwrap(buf) {
+  let b = new Uint8Array(buf);
+  const tail = s => b.length >= s.length && String.fromCharCode(...b.subarray(b.length - s.length)) === s;
+  if (tail('|-DESMUME SAVE-|')) { const pad = u32(b, b.length - 0x7A + 82 + 4); b = b.subarray(0, Math.min(b.length, pad || 0x80000)); }
+  else if (b.length === 0x80000 + 0xA4) b = b.subarray(0xA4);
+  if (b.length === 0x40000) { const p = new Uint8Array(0x80000).fill(0xFF); p.set(b); b = p; }
+  if (b.length > 0x20000 && b.length < 0x20100) b = b.subarray(0, 0x20000);
+  return b;
+}
+function parse(buf, opts) {
+  const b = unwrap(buf); let r = null;
+  if (b.length >= 0x80000) r = parseG4(b) || parseG5(b);
+  if (!r) r = parseG3(b, opts);
+  if (!r) return { error: 'This file is not a save this site can read. Supported: GBA saves (.sav, 128 KB) and DS saves (.sav/.dsv, 512 KB) from Emerald, FireRed/LeafGreen, Diamond/Pearl/Platinum, HeartGold/SoulSilver, Black/White and Black 2/White 2 bases.' };
+  for (const m of r.party.concat(r.boxes.flatMap(x => x.mons))) { if (m.nat === undefined) m.nat = m.species; }
+  r.all = r.party.map(m => ({ ...m, where: 'party' })).concat(r.boxes.flatMap((bx, i) => bx.mons.map(m => ({ ...m, where: 'box', box: i + 1, boxName: bx.name }))));
+  return r;
+}
+// level from experience (PokéAPI growth names)
+function expAt(g, n) { if (n <= 1) return 0; const c = n * n * n;
+  switch (g) { case 'fast': return Math.floor(0.8 * c); case 'medium': case 'medium-fast': return c; case 'medium-slow': return Math.floor(1.2 * c - 15 * n * n + 100 * n - 140); case 'slow': return Math.floor(1.25 * c);
+    case 'slow-then-very-fast': case 'erratic': return n < 50 ? Math.floor(c * (100 - n) / 50) : n < 68 ? Math.floor(c * (150 - n) / 100) : n < 98 ? Math.floor(c * Math.floor((1911 - 10 * n) / 3) / 500) : Math.floor(c * (160 - n) / 100);
+    case 'fast-then-very-slow': case 'fluctuating': return n < 15 ? Math.floor(c * (Math.floor((n + 1) / 3) + 24) / 50) : n < 36 ? Math.floor(c * (n + 14) / 50) : Math.floor(c * (Math.floor(n / 2) + 32) / 50);
+    default: return c; } }
+function levelOf(exp, growth) { let l = 1; while (l < 100 && expAt(growth, l + 1) <= exp) l++; return l; }
+const MOVES=["","Pound","Karate Chop","Double Slap","Comet Punch","Mega Punch","Pay Day","Fire Punch","Ice Punch","Thunder Punch","Scratch","Vise Grip","Guillotine","Razor Wind","Swords Dance","Cut","Gust","Wing Attack","Whirlwind","Fly","Bind","Slam","Vine Whip","Stomp","Double Kick","Mega Kick","Jump Kick","Rolling Kick","Sand Attack","Headbutt","Horn Attack","Fury Attack","Horn Drill","Tackle","Body Slam","Wrap","Take Down","Thrash","Double-Edge","Tail Whip","Poison Sting","Twineedle","Pin Missile","Leer","Bite","Growl","Roar","Sing","Supersonic","Sonic Boom","Disable","Acid","Ember","Flamethrower","Mist","Water Gun","Hydro Pump","Surf","Ice Beam","Blizzard","Psybeam","Bubble Beam","Aurora Beam","Hyper Beam","Peck","Drill Peck","Submission","Low Kick","Counter","Seismic Toss","Strength","Absorb","Mega Drain","Leech Seed","Growth","Razor Leaf","Solar Beam","Poison Powder","Stun Spore","Sleep Powder","Petal Dance","String Shot","Dragon Rage","Fire Spin","Thunder Shock","Thunderbolt","Thunder Wave","Thunder","Rock Throw","Earthquake","Fissure","Dig","Toxic","Confusion","Psychic","Hypnosis","Meditate","Agility","Quick Attack","Rage","Teleport","Night Shade","Mimic","Screech","Double Team","Recover","Harden","Minimize","Smokescreen","Confuse Ray","Withdraw","Defense Curl","Barrier","Light Screen","Haze","Reflect","Focus Energy","Bide","Metronome","Mirror Move","Self-Destruct","Egg Bomb","Lick","Smog","Sludge","Bone Club","Fire Blast","Waterfall","Clamp","Swift","Skull Bash","Spike Cannon","Constrict","Amnesia","Kinesis","Soft-Boiled","High Jump Kick","Glare","Dream Eater","Poison Gas","Barrage","Leech Life","Lovely Kiss","Sky Attack","Transform","Bubble","Dizzy Punch","Spore","Flash","Psywave","Splash","Acid Armor","Crabhammer","Explosion","Fury Swipes","Bonemerang","Rest","Rock Slide","Hyper Fang","Sharpen","Conversion","Tri Attack","Super Fang","Slash","Substitute","Struggle","Sketch","Triple Kick","Thief","Spider Web","Mind Reader","Nightmare","Flame Wheel","Snore","Curse","Flail","Conversion 2","Aeroblast","Cotton Spore","Reversal","Spite","Powder Snow","Protect","Mach Punch","Scary Face","Feint Attack","Sweet Kiss","Belly Drum","Sludge Bomb","Mud-Slap","Octazooka","Spikes","Zap Cannon","Foresight","Destiny Bond","Perish Song","Icy Wind","Detect","Bone Rush","Lock-On","Outrage","Sandstorm","Giga Drain","Endure","Charm","Rollout","False Swipe","Swagger","Milk Drink","Spark","Fury Cutter","Steel Wing","Mean Look","Attract","Sleep Talk","Heal Bell","Return","Present","Frustration","Safeguard","Pain Split","Sacred Fire","Magnitude","Dynamic Punch","Megahorn","Dragon Breath","Baton Pass","Encore","Pursuit","Rapid Spin","Sweet Scent","Iron Tail","Metal Claw","Vital Throw","Morning Sun","Synthesis","Moonlight","Hidden Power","Cross Chop","Twister","Rain Dance","Sunny Day","Crunch","Mirror Coat","Psych Up","Extreme Speed","Ancient Power","Shadow Ball","Future Sight","Rock Smash","Whirlpool","Beat Up","Fake Out","Uproar","Stockpile","Spit Up","Swallow","Heat Wave","Hail","Torment","Flatter","Will-O-Wisp","Memento","Facade","Focus Punch","Smelling Salts","Follow Me","Nature Power","Charge","Taunt","Helping Hand","Trick","Role Play","Wish","Assist","Ingrain","Superpower","Magic Coat","Recycle","Revenge","Brick Break","Yawn","Knock Off","Endeavor","Eruption","Skill Swap","Imprison","Refresh","Grudge","Snatch","Secret Power","Dive","Arm Thrust","Camouflage","Tail Glow","Luster Purge","Mist Ball","Feather Dance","Teeter Dance","Blaze Kick","Mud Sport","Ice Ball","Needle Arm","Slack Off","Hyper Voice","Poison Fang","Crush Claw","Blast Burn","Hydro Cannon","Meteor Mash","Astonish","Weather Ball","Aromatherapy","Fake Tears","Air Cutter","Overheat","Odor Sleuth","Rock Tomb","Silver Wind","Metal Sound","Grass Whistle","Tickle","Cosmic Power","Water Spout","Signal Beam","Shadow Punch","Extrasensory","Sky Uppercut","Sand Tomb","Sheer Cold","Muddy Water","Bullet Seed","Aerial Ace","Icicle Spear","Iron Defense","Block","Howl","Dragon Claw","Frenzy Plant","Bulk Up","Bounce","Mud Shot","Poison Tail","Covet","Volt Tackle","Magical Leaf","Water Sport","Calm Mind","Leaf Blade","Dragon Dance","Rock Blast","Shock Wave","Water Pulse","Doom Desire","Psycho Boost","Roost","Gravity","Miracle Eye","Wake-Up Slap","Hammer Arm","Gyro Ball","Healing Wish","Brine","Natural Gift","Feint","Pluck","Tailwind","Acupressure","Metal Burst","U-turn","Close Combat","Payback","Assurance","Embargo","Fling","Psycho Shift","Trump Card","Heal Block","Wring Out","Power Trick","Gastro Acid","Lucky Chant","Me First","Copycat","Power Swap","Guard Swap","Punishment","Last Resort","Worry Seed","Sucker Punch","Toxic Spikes","Heart Swap","Aqua Ring","Magnet Rise","Flare Blitz","Force Palm","Aura Sphere","Rock Polish","Poison Jab","Dark Pulse","Night Slash","Aqua Tail","Seed Bomb","Air Slash","X-Scissor","Bug Buzz","Dragon Pulse","Dragon Rush","Power Gem","Drain Punch","Vacuum Wave","Focus Blast","Energy Ball","Brave Bird","Earth Power","Switcheroo","Giga Impact","Nasty Plot","Bullet Punch","Avalanche","Ice Shard","Shadow Claw","Thunder Fang","Ice Fang","Fire Fang","Shadow Sneak","Mud Bomb","Psycho Cut","Zen Headbutt","Mirror Shot","Flash Cannon","Rock Climb","Defog","Trick Room","Draco Meteor","Discharge","Lava Plume","Leaf Storm","Power Whip","Rock Wrecker","Cross Poison","Gunk Shot","Iron Head","Magnet Bomb","Stone Edge","Captivate","Stealth Rock","Grass Knot","Chatter","Judgment","Bug Bite","Charge Beam","Wood Hammer","Aqua Jet","Attack Order","Defend Order","Heal Order","Head Smash","Double Hit","Roar of Time","Spacial Rend","Lunar Dance","Crush Grip","Magma Storm","Dark Void","Seed Flare","Ominous Wind","Shadow Force","Hone Claws","Wide Guard","Guard Split","Power Split","Wonder Room","Psyshock","Venoshock","Autotomize","Rage Powder","Telekinesis","Magic Room","Smack Down","Storm Throw","Flame Burst","Sludge Wave","Quiver Dance","Heavy Slam","Synchronoise","Electro Ball","Soak","Flame Charge","Coil","Low Sweep","Acid Spray","Foul Play","Simple Beam","Entrainment","After You","Round","Echoed Voice","Chip Away","Clear Smog","Stored Power","Quick Guard","Ally Switch","Scald","Shell Smash","Heal Pulse","Hex","Sky Drop","Shift Gear","Circle Throw","Incinerate","Quash","Acrobatics","Reflect Type","Retaliate","Final Gambit","Bestow","Inferno","Water Pledge","Fire Pledge","Grass Pledge","Volt Switch","Struggle Bug","Bulldoze","Frost Breath","Dragon Tail","Work Up","Electroweb","Wild Charge","Drill Run","Dual Chop","Heart Stamp","Horn Leech","Sacred Sword","Razor Shell","Heat Crash","Leaf Tornado","Steamroller","Cotton Guard","Night Daze","Psystrike","Tail Slap","Hurricane","Head Charge","Gear Grind","Searing Shot","Techno Blast","Relic Song","Secret Sword","Glaciate","Bolt Strike","Blue Flare","Fiery Dance","Freeze Shock","Ice Burn","Snarl","Icicle Crash","V-create","Fusion Flare","Fusion Bolt","Flying Press","Mat Block","Belch","Rototiller","Sticky Web","Fell Stinger","Phantom Force","Trick-or-Treat","Noble Roar","Ion Deluge","Parabolic Charge","Forest’s Curse","Petal Blizzard","Freeze-Dry","Disarming Voice","Parting Shot","Topsy-Turvy","Draining Kiss","Crafty Shield","Flower Shield","Grassy Terrain","Misty Terrain","Electrify","Play Rough","Fairy Wind","Moonblast","Boomburst","Fairy Lock","King’s Shield","Play Nice","Confide","Diamond Storm","Steam Eruption","Hyperspace Hole","Water Shuriken","Mystical Fire","Spiky Shield","Aromatic Mist","Eerie Impulse","Venom Drench","Powder","Geomancy","Magnetic Flux","Happy Hour","Electric Terrain","Dazzling Gleam","Celebrate","Hold Hands","Baby-Doll Eyes","Nuzzle","Hold Back","Infestation","Power-Up Punch","Oblivion Wing","Thousand Arrows","Thousand Waves","Land’s Wrath","Light of Ruin","Origin Pulse","Precipice Blades","Dragon Ascent","Hyperspace Fury","Breakneck Blitz","Breakneck Blitz","All-Out Pummeling","All-Out Pummeling","Supersonic Skystrike","Supersonic Skystrike","Acid Downpour","Acid Downpour","Tectonic Rage","Tectonic Rage","Continental Crush","Continental Crush","Savage Spin-Out","Savage Spin-Out","Never-Ending Nightmare","Never-Ending Nightmare","Corkscrew Crash","Corkscrew Crash","Inferno Overdrive","Inferno Overdrive","Hydro Vortex","Hydro Vortex","Bloom Doom","Bloom Doom","Gigavolt Havoc","Gigavolt Havoc","Shattered Psyche","Shattered Psyche","Subzero Slammer","Subzero Slammer","Devastating Drake","Devastating Drake","Black Hole Eclipse","Black Hole Eclipse","Twinkle Tackle","Twinkle Tackle","Catastropika","Shore Up","First Impression","Baneful Bunker","Spirit Shackle","Darkest Lariat","Sparkling Aria","Ice Hammer","Floral Healing","High Horsepower","Strength Sap","Solar Blade","Leafage","Spotlight","Toxic Thread","Laser Focus","Gear Up","Throat Chop","Pollen Puff","Anchor Shot","Psychic Terrain","Lunge","Fire Lash","Power Trip","Burn Up","Speed Swap","Smart Strike","Purify","Revelation Dance","Core Enforcer","Trop Kick","Instruct","Beak Blast","Clanging Scales","Dragon Hammer","Brutal Swing","Aurora Veil","Sinister Arrow Raid","Malicious Moonsault","Oceanic Operetta","Guardian of Alola","Soul-Stealing 7-Star Strike","Stoked Sparksurfer","Pulverizing Pancake","Extreme Evoboost","Genesis Supernova","Shell Trap","Fleur Cannon","Psychic Fangs","Stomping Tantrum","Shadow Bone","Accelerock","Liquidation","Prismatic Laser","Spectral Thief","Sunsteel Strike","Moongeist Beam","Tearful Look","Zing Zap","Nature’s Madness","Multi-Attack","10,000,000 Volt Thunderbolt","Mind Blown","Plasma Fists","Photon Geyser","Light That Burns the Sky","Searing Sunraze Smash","Menacing Moonraze Maelstrom","Let’s Snuggle Forever","Splintered Stormshards","Clangorous Soulblaze","Zippy Zap","Splishy Splash","Floaty Fall","Pika Papow","Bouncy Bubble","Buzzy Buzz","Sizzly Slide","Glitzy Glow","Baddy Bad","Sappy Seed","Freezy Frost","Sparkly Swirl","Veevee Volley","Double Iron Bash","Max Guard","Dynamax Cannon","Snipe Shot","Jaw Lock","Stuff Cheeks","No Retreat","Tar Shot","Magic Powder","Dragon Darts","Teatime","Octolock","Bolt Beak","Fishious Rend","Court Change","Max Flare","Max Flutterby","Max Lightning","Max Strike","Max Knuckle","Max Phantasm","Max Hailstorm","Max Ooze","Max Geyser","Max Airstream","Max Starfall","Max Wyrmwind","Max Mindstorm","Max Rockfall","Max Quake","Max Darkness","Max Overgrowth","Max Steelspike","Clangorous Soul","Body Press","Decorate","Drum Beating","Snap Trap","Pyro Ball","Behemoth Blade","Behemoth Bash","Aura Wheel","Breaking Swipe","Branch Poke","Overdrive","Apple Acid","Grav Apple","Spirit Break","Strange Steam","Life Dew","Obstruct","False Surrender","Meteor Assault","Eternabeam","Steel Beam","Expanding Force","Steel Roller","Scale Shot","Meteor Beam","Shell Side Arm","Misty Explosion","Grassy Glide","Rising Voltage","Terrain Pulse","Skitter Smack","Burning Jealousy","Lash Out","Poltergeist","Corrosive Gas","Coaching","Flip Turn","Triple Axel","Dual Wingbeat","Scorching Sands","Jungle Healing","Wicked Blow","Surging Strikes","Thunder Cage","Dragon Energy","Freezing Glare","Fiery Wrath","Thunderous Kick","Glacial Lance","Astral Barrage","Eerie Spell","Dire Claw","Psyshield Bash","Power Shift","Stone Axe","Springtide Storm","Mystical Power","Raging Fury","Wave Crash","Chloroblast","Mountain Gale","Victory Dance","Headlong Rush","Barb Barrage","Esper Wing","Bitter Malice","Shelter","Triple Arrows","Infernal Parade","Ceaseless Edge","Bleakwind Storm","Wildbolt Storm","Sandsear Storm","Lunar Blessing","Take Heart","Tera Blast","Silk Trap","Axe Kick","Last Respects","Lumina Crash","Order Up","Jet Punch","Spicy Extract","Spin Out","Population Bomb","Ice Spinner","Glaive Rush","Revival Blessing","Salt Cure","Triple Dive","Mortal Spin","Doodle","Fillet Away","Kowtow Cleave","Flower Trick","Torch Song","Aqua Step","Raging Bull","Make It Rain","Psyblade","Hydro Steam","Ruination","Collision Course","Electro Drift","Shed Tail","Chilly Reception","Tidy Up","Snowscape","Pounce","Trailblaze","Chilling Water","Hyper Drill","Twin Beam","Rage Fist","Armor Cannon","Bitter Blade","Double Shock","Gigaton Hammer","Comeuppance","Aqua Cutter","Blazing Torque","Wicked Torque","Noxious Torque","Combat Torque","Magical Torque","Blood Moon","Matcha Gotcha","Syrup Bomb","Ivy Cudgel","Electro Shot","Tera Starstorm","Fickle Beam","Burning Bulwark","Thunderclap","Mighty Cleave","Tachyon Cutter","Hard Press","Dragon Cheer","Alluring Voice","Temper Flare","Supercell Slam","Psychic Noise","Upper Hand","Malignant Chain","Nihil Light","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",""];
+return { parse, locName, levelOf, NATURES, G3, MOVES, moveName: id => MOVES[id] || '' };
+})();
+</script><link rel="icon" type="image/png" sizes="96x96" href="../../favicon.png"><link rel="apple-touch-icon" href="../../apple-touch-icon.png"><script src="data.js?v=68201329"></script></head><body><meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* layout: sticky filter rail on top, card grid below; type colours are fixed, chrome follows the theme */
 :root {
@@ -371,6 +617,37 @@ async function runEncode(){ const raw=new TextEncoder().encode(JSON.stringify(ru
   return 'j'+b64u(raw); }
 async function runDecode(s){ let u8=unb64u(s.slice(1)); if(s[0]==='z') u8=new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); return JSON.parse(new TextDecoder().decode(u8)); }
 function runValid(d){ return !!d&&typeof d==='object'&&!!d.enc&&typeof d.enc==='object'&&!Array.isArray(d.enc)&&(d.got==null||Array.isArray(d.got))&&(d.starter==null||typeof d.starter==='string'); }
+
+// ----- save file import
+const SAVEHINT = (DATA.hack && DATA.hack.save) || {};
+function saveImportFile(file){ if(!file) return; if(SAVEHINT.unsupported){ alert(SAVEHINT.unsupported); return; } const r=new FileReader(); r.onload=()=>{ let res; try{ res=PGSave.parse(r.result,{hack:SAVEHINT}); }catch(e){ res={error:'This file could not be read ('+e.message+').'}; } if(res.error){ alert(res.error); return; } saveImport(res); }; r.readAsArrayBuffer(file); }
+function saveForms(){ if(saveForms.c) return saveForms.c; const o=[]; P.forEach(p=>p.forms.flat().forEach(f=>{ if(f&&f.dex) o.push({p,f}); })); return saveForms.c=o; }
+function saveSpecies(m){ if(!m.nat) return null; const c=saveForms().filter(x=>x.f.dex===m.nat); if(!c.length) return null; return c.find(x=>x.p.forms[0][0].name===x.f.name)||c[0]; }
+function saveArea(m){ const name=m.metLocName; if(!name) return null; const A=areaList(); const norm=s=>String(s).toLowerCase().replace(/[’']/g,'').replace(/\s*\(.*\)$/,'').trim(); const n=norm(name);
+  const sec=findSec(name); if(sec){ const a=A.get(sec.region+'|'+sec.name); if(a) return a; }
+  for(const a of A.values()) if(norm(a.name)===n) return a;
+  for(const a of A.values()) if(a.rows.some(r=>{ const l=norm(r.w.loc); return l===n||l.startsWith(n+' ')||l.startsWith(n+' -'); })) return a;
+  return null; }
+function saveImport(r){ const mons=r.all.filter(m=>!m.isEgg&&!m.badEgg); const enc={}, got=[], unknownSp=[], unknownLoc=[]; let starter=''; const starters=P.filter(p=>p.kind==='starter').map(p=>p.forms[0][0].name);
+  for(const m of mons){ const sp=saveSpecies(m); if(!sp){ unknownSp.push(m.nick||('#'+m.species)); continue; } const base=sp.p.forms[0][0].name, name=sp.f.name;
+    if(!starter&&starters.includes(base)&&m.metLevel<=5){ starter=base; continue; }
+    const a=saveArea(m); const specialCard=P.some(p=>p.kind==='special'&&p.forms.flat().some(f=>f&&f.name===name));
+    if(!a){ if(specialCard&&!got.includes(name)) got.push(name); else if(!specialCard) unknownLoc.push(name+(m.metLocName?' ('+m.metLocName+')':'')); continue; }
+    const wild=a.rows.some(x=>x.w.kind!=='special'&&x.p.forms.flat().some(f=>f&&f.name===name)); const special=a.rows.some(x=>x.w.kind==='special'&&x.p.forms.flat().some(f=>f&&f.name===name));
+    if(special&&!wild){ if(!got.includes(name)) got.push(name); continue; }
+    if(!enc[a.key]) enc[a.key]=name; }
+  const t=r.trainer; const n=Object.keys(enc).length; const lines=[`${esc(t.name)}'s save (${esc(r.base)}): ${r.party.length} in the party, ${r.all.length-r.party.length} in the boxes.`, `${n} route${n===1?'':'s'} marked${starter?', starter '+starter:''}${got.length?', '+got.length+' gift or static':''}.`];
+  if(unknownLoc.length) lines.push(`Not placed (area not in this guide): ${unknownLoc.slice(0,12).join(', ')}${unknownLoc.length>12?' and '+(unknownLoc.length-12)+' more':''}.`);
+  if(unknownSp.length) lines.push(`In the save but not in this guide's catch list: ${unknownSp.slice(0,8).join(', ')}${unknownSp.length>8?' and more':''}.`);
+  if(r.warn&&r.warn.length) lines.push(r.warn.join(' '));
+  const msg=lines.join('\n'); if(runHas()&&!confirm(msg+'\n\nReplace the run saved in this browser for this guide with this?')) return;
+  RUN={starter, enc, got, o:{clause:RUN.o.clause, reg:RUN.o.reg}}; state.loc=''; runChanged(); saveTrainer(r); goTab('map'); runMsg(lines.slice(1).join(' ')+' Your trainer is in the My team tab.'); }
+function saveTrainer(r){ const t=r.trainer; const want=t.gender==='F'?['MAY','DAWN','ROSA','HILDA','LYRA','LEAF','KRIS']:['BRENDAN','LUCAS','NATE','HILBERT','ETHAN','RED','GOLD']; const char=want.find(c=>CHARS.includes(c))||CHARS[0]||'';
+  const slots=r.party.map(m=>{ const sp=saveSpecies(m); if(!sp||m.isEgg) return null; const f=sp.f, abil=f.abilities||[]; const ability=m.hiddenAbility?((f.hidden||[])[0]||abil[0]||''):(abil[m.ability===1?1:0]||abil[0]||'');
+    return {name:f.name, lvl:Math.max(1,Math.min(100,m.level||1)), nature:m.natureName||'Hardy', ability, item:'', moves:(m.moves||[]).map(id=>PGSave.moveName(id)).filter(Boolean).slice(0,4), shiny:!!m.shiny, radiant:''}; }).filter(Boolean).slice(0,6);
+  const card={text:`${r.base} · ID ${String(t.tid).padStart(5,'0')} · ${t.badges} badge${t.badges===1?'':'s'} · ${t.hours}h ${String(t.minutes).padStart(2,'0')}m${t.money!=null?' · $'+t.money.toLocaleString('en')+'':''} · ${t.dexCaught} caught`, tid:t.tid};
+  const name=String(t.name||'Trainer').slice(0,10); const ex=DB.trainers.find(x=>x.card&&x.card.tid===t.tid&&x.name===name);
+  if(ex){ ex.slots=slots; ex.card=card; ex.char=ex.char||char; DB.current=ex.id; } else { const id=Date.now(); DB.trainers.push({id,name,char,slots,card}); DB.current=id; } wiz={open:false,name:'',char:'',editing:null}; saveDB(); tabLabel(); }
 function runHas(){ return !!(RUN.starter||Object.keys(RUN.enc).length||RUN.got.length); }
 function runApply(d){ RUN={starter:String(d.starter||''),enc:Object.fromEntries(Object.entries(d.enc).filter(([k,v])=>typeof v==='string').map(([k,v])=>[String(k),v])),got:(d.got||[]).filter(x=>typeof x==='string'),o:{clause:d.o?!!d.o.clause:true,reg:d.o?!!d.o.reg:false}}; state.loc=''; runChanged(); }
 function runLoad(d,from){ if(!runValid(d)){ alert('This '+from+' could not be read.'); return; } if(d.page&&d.page!==RUNPAGE&&!confirm('This '+from+' is from another guide. Load it here anyway?')) return; if(runHas()&&!confirm('Load this '+from+'? It replaces the run saved in this browser for this guide.')) return; runApply(d); goTab('map'); }
@@ -548,7 +825,7 @@ function runBar(){ const st=P.filter(p=>p.kind==='starter').map(p=>p.base.name);
   return `<b class="t">Your run</b>`+(st.length?`<label>Starter<select id="runstarter"><option value="">not chosen</option>${st.map(n=>`<option${n===RUN.starter?' selected':''}>${n}</option>`).join('')}</select></label>`:'')
     +`<label class="chk" title="One Pokémon per evolution line: a line you already have does not count as your encounter."><input type="checkbox" id="runclause"${RUN.o.clause?' checked':''}> Dupes clause</label>`
     +`<label class="chk" title="Off: Alolan, Galarian, Hisuian and Paldean forms are their own line. On: they count as the same line as the regular form."><input type="checkbox" id="runreg"${RUN.o.reg?' checked':''}> Regional forms are the same line</label>`
-    +`<span class="sp"></span><span class="muted">${c} caught, ${m} missed${RUN.got.length?', '+RUN.got.length+' gift or static':''} · saved in this browser only</span><button class="btn" id="runshare" type="button" title="Copies a link that loads this run (starter, caught list, options) into another browser">Share link</button><button class="btn" id="runbackup" type="button" title="Saves this run as a small file">Backup</button><button class="btn" id="runrestore" type="button" title="Loads a backup file">Restore</button><input type="file" id="runfile" accept=".json,application/json" hidden><button class="btn" id="runreset" type="button">New run</button><span class="runmsg" id="runmsg"></span>`; }
+    +`<span class="sp"></span><span class="muted">${c} caught, ${m} missed${RUN.got.length?', '+RUN.got.length+' gift or static':''} · saved in this browser only</span><button class="btn" id="runshare" type="button" title="Copies a link that loads this run (starter, caught list, options) into another browser">Share link</button><button class="btn" id="runbackup" type="button" title="Saves this run as a small file">Backup</button><button class="btn" id="runrestore" type="button" title="Loads a backup file">Restore</button><input type="file" id="runfile" accept=".json,application/json" hidden><button class="btn" id="runsave" type="button" title="Reads your emulator save file and fills in the run and your trainer from it. Nothing leaves your browser.">Load save file</button><input type="file" id="savefile" accept=".sav,.sa1,.srm,.dsv,.duc,.bin,.sav.bak" hidden><button class="btn" id="runreset" type="button">New run</button><span class="runmsg" id="runmsg"></span>`; }
 
 function areaStage(a){ let m=99; a.rows.forEach(r=>{ if(r.w.kind!=='special'&&r.w.stage<m) m=r.w.stage; }); return m===99?0:m; }
 function areaOrder(region){ const o=areaOrd()[region]||{}; const A=[...areaList().values()].filter(a=>a.region===region&&a.rows.some(r=>r.w.kind!=='special')); A.sort((x,y)=>((o[x.name]??o[x.rows[0].w.loc]??999)-(o[y.name]??o[y.rows[0].w.loc]??999))||x.name.localeCompare(y.name,undefined,{numeric:true})); return A; }
@@ -610,7 +887,7 @@ function mapPanel(){ const panel=$('#mappanel'); if(state.tab!=='map'){ panel.hi
   const uniq=new Set(rows.map(r=>r.p.base.name)).size;
   const stat = x.lines===0 ? '' : e ? (e==='-' ? `Marked as <b>missed</b> here (failed or skipped).` : `Your encounter here: <b>${e}</b>.`)+` <button class="btn" data-aset="" type="button">Undo</button>` : `No encounter marked here yet${anyOwn?`: <b>${x.fresh}</b> of ${x.lines} evolution line${x.lines===1?'':'s'} ${x.fresh===1?'is':'are'} not in your run yet`:''}.${anyOwn&&x.odds.length?` Chance that your next encounter is new: <b>${oddsTxt(x,true)}</b>.`:''} <button class="btn" data-aset="-" type="button">Missed here</button>`;
   list.innerHTML=`<div class="maplist"><h3>${cur.name}</h3><div class="gmeta">${uniq} Pokémon · ${rows.length} encounter${rows.length===1?'':'s'}${(stg[areaStage(cur)]||{}).name?' · before '+stg[areaStage(cur)].name:''}. <button class="btn" id="maptopoke">Show only these in the Pokémon tab</button> <span class="muted">Keys: 1 to 9 mark a Pokémon caught, M missed, U undo, arrows move along the route.</span></div>${stat?`<div class="encst">${stat}</div>`:''}<div class="mrows">${sections}</div></div>`; }
-$('#mappanel').addEventListener('change',e=>{ const t=e.target; if(t.id==='runfile'){ runRestore(t.files&&t.files[0]); return; } if(t.id==='runstarter') RUN.starter=t.value; else if(t.id==='runclause') RUN.o.clause=t.checked; else if(t.id==='runreg') RUN.o.reg=t.checked; else return; runChanged(); });
+$('#mappanel').addEventListener('change',e=>{ const t=e.target; if(t.id==='runfile'){ runRestore(t.files&&t.files[0]); return; } if(t.id==='savefile'){ saveImportFile(t.files&&t.files[0]); return; } if(t.id==='runstarter') RUN.starter=t.value; else if(t.id==='runclause') RUN.o.clause=t.checked; else if(t.id==='runreg') RUN.o.reg=t.checked; else return; runChanged(); });
 $('#mapsvg').addEventListener('click',e=>{ if(ZM.moved) return; const t=e.target.closest('[data-loc]'); if(!t||!t.classList.contains('on')) return; state.loc = state.loc===t.dataset.loc ? '' : t.dataset.loc; state.mapView=''; render(); });
 $('#mapsvg').addEventListener('mouseover',e=>{ const g=e.target.closest('[data-loc]'); hoverCard(g,e); });
 $('#mapsvg').addEventListener('mousemove',e=>{ const g=e.target.closest('[data-loc]'); if(g) hoverCard(g,e); });
@@ -633,7 +910,7 @@ $('#maploc').onclick=()=>{ state.loc=''; render(); };
 $('#mappanel').addEventListener('click',e=>{ const cb=e.target.closest('[data-catch]'); if(cb){ const a=curArea(); if(a){ if(RUN.enc[a.key]===cb.dataset.catch) delete RUN.enc[a.key]; else RUN.enc[a.key]=cb.dataset.catch; runChanged(); } return; }
   const gb=e.target.closest('[data-got]'); if(gb){ const n=gb.dataset.got, i=RUN.got.indexOf(n); if(i<0) RUN.got.push(n); else RUN.got.splice(i,1); runChanged(); return; }
   const as=e.target.closest('[data-aset]'); if(as){ const a=curArea(); if(a){ if(as.dataset.aset) RUN.enc[a.key]='-'; else delete RUN.enc[a.key]; runChanged(); } return; }
-  if(e.target.id==='runshare'){ runShare(); return; } if(e.target.id==='runbackup'){ runBackup(); return; } if(e.target.id==='runrestore'){ const f=$('#runfile'); f.value=''; f.click(); return; }
+  if(e.target.id==='runshare'){ runShare(); return; } if(e.target.id==='runbackup'){ runBackup(); return; } if(e.target.id==='runrestore'){ const f=$('#runfile'); f.value=''; f.click(); return; } if(e.target.id==='runsave'){ const f=$('#savefile'); f.value=''; f.click(); return; }
   if(e.target.id==='runreset'){ if(confirm('Start a new run? This clears your starter, caught list and missed encounters for this game on this device.')){ RUN.starter=''; RUN.enc={}; RUN.got=[]; runChanged(); } return; }
   const r=e.target.closest('button[data-mreg]'); if(r){ state.mapRegion=r.dataset.mreg; state.loc=''; state.stageOnly=null; ZM.s=1; ZM.x=0; ZM.y=0; render(); return; }
   const l=e.target.closest('button[data-mloc]'); if(l){ if(l.dataset.mregion&&MAPREGS().includes(l.dataset.mregion)) state.mapRegion=l.dataset.mregion; state.loc=l.dataset.mloc; state.mapView=''; render(); $('#maplist').scrollIntoView({behavior:'smooth',block:'start'}); return; }
@@ -959,7 +1236,7 @@ const RADIANT = { '':'none', 'hue30':'Hue +30°','hue60':'Hue +60°','hue90':'Hu
 const RADCSS = k => k.startsWith('hue') ? `hue-rotate(${k.slice(3)}deg)` : {invert:'invert(1) hue-rotate(180deg)',gray:'grayscale(1)',sepia:'sepia(1)',pastel:'saturate(.55) brightness(1.25)',contrast:'contrast(1.6) saturate(1.3)',dark:'brightness(.55) saturate(1.2)',gold:'sepia(1) saturate(3) hue-rotate(5deg)',ice:'hue-rotate(180deg) saturate(.6) brightness(1.2)'}[k]||'';
 let DB = { trainers:[], current:null };
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-function cleanDB(d){ const tr=(Array.isArray(d.trainers)?d.trainers:[]).filter(x=>x&&typeof x==='object').slice(0,20).map(x=>({id:x.id, name:String(x.name||'').slice(0,10), char:String(x.char||''), slots:(Array.isArray(x.slots)?x.slots:[]).filter(s=>s&&typeof s==='object'&&typeof s.name==='string').slice(0,6).map(s=>({name:s.name, lvl:Math.max(1,Math.min(100,+s.lvl||5)), nature:String(s.nature||'Hardy'), ability:String(s.ability||''), item:String(s.item||''), moves:(Array.isArray(s.moves)?s.moves:[]).slice(0,4).map(m=>String(m||'')), shiny:!!s.shiny, radiant:String(s.radiant||'')}))})); return {trainers:tr, current:d.current}; }
+function cleanDB(d){ const tr=(Array.isArray(d.trainers)?d.trainers:[]).filter(x=>x&&typeof x==='object').slice(0,20).map(x=>({id:x.id, name:String(x.name||'').slice(0,10), char:String(x.char||''), card:(x.card&&typeof x.card==='object')?{text:String(x.card.text||''),tid:+x.card.tid||0}:null, slots:(Array.isArray(x.slots)?x.slots:[]).filter(s=>s&&typeof s==='object'&&typeof s.name==='string').slice(0,6).map(s=>({name:s.name, lvl:Math.max(1,Math.min(100,+s.lvl||5)), nature:String(s.nature||'Hardy'), ability:String(s.ability||''), item:String(s.item||''), moves:(Array.isArray(s.moves)?s.moves:[]).slice(0,4).map(m=>String(m||'')), shiny:!!s.shiny, radiant:String(s.radiant||'')}))})); return {trainers:tr, current:d.current}; }
 try { const t=JSON.parse(localStorage.getItem('platinum-kaizo-trainers')||'null'); if(t && t.trainers) DB=cleanDB(t);
   else { const old=JSON.parse(localStorage.getItem('platinum-kaizo-team')||'null'); if(old && old.created){ DB={trainers:[{id:Date.now(),name:old.trainer.name,char:old.trainer.char,slots:old.slots||[]}],current:null}; DB.current=DB.trainers[0].id; } } } catch(e){}
 const cur = () => DB.trainers.find(t=>t.id===DB.current) || null;
@@ -981,7 +1258,7 @@ function slotHtml(s,i){ const f=SPEC[s.name]; if(!f) return ''; const st=calcSta
   const lookOpts = `<select data-slot="${i}" data-f="shiny"><option value=""${!s.shiny?' selected':''}>Normal</option><option value="1"${s.shiny?' selected':''}>Shiny${SHINY[s.name]?'':' (no sprite)'}</option></select>`;
   const regs=Object.fromEntries(["Sinnoh"].map(r=>[r,leadersOf(r,'Gym leaders')]));
   const capOpts=Object.entries(regs).map(([r,ks])=>`<optgroup label="${r}">${ks.map(k=>`<option value="${GYMS[k].cap}">${GYMS[k].name} — Lv ${GYMS[k].cap}</option>`).join('')}</optgroup>`).join('');
-  const learn=(f.moves?f.moves.moves:[]).filter(m=>m[0]<=s.lvl); const mvOpts=k=>`<option value="">— move ${k+1} —</option>`+learn.map(m=>`<option value="${m[1]}"${s.moves[k]===m[1]?' selected':''}>${m[1]} (Lv ${m[0]||1})</option>`).join('');
+  const learn=(f.moves?f.moves.moves:[]).filter(m=>m[0]<=s.lvl); const mvOpts=k=>`<option value="">— move ${k+1} —</option>${s.moves[k]&&!learn.some(m=>m[1]===s.moves[k])?`<option value="${esc(s.moves[k])}" selected>${esc(s.moves[k])} (from your save)</option>`:''}`+learn.map(m=>`<option value="${m[1]}"${s.moves[k]===m[1]?' selected':''}>${m[1]} (Lv ${m[0]||1})</option>`).join('');
   const mvRows=[0,1,2,3].map(k=>{ const mv=s.moves[k]; const d=mv?(DATA.movedesc||{})[mv]||{}:null;
     return `<div class="mvrow"><select data-slot="${i}" data-mv="${k}">${mvOpts(k)}</select>${mv?`<span class="type${DARK.has(d.type)?' dark':''}" style="background:${COL[d.type]||'#888'}">${d.type||''}</span>${tgtBadge(mv)}<span class="pw">${d.pow?'Power '+d.pow:'<small>status</small>'}${d.pow&&f.types.includes(d.type)?' <small>STAB</small>':''}</span><button class="mvinfo" data-mv="${mv}" title="More about this move">?</button>`:''}</div>${mv?`<div class="abdesc mvdesc">${d.desc||''}${d.acc?` · Accuracy ${d.acc}`:''}${d.pp?` · PP ${d.pp}`:''}</div>`:''}`; }).join('');
   const base=f.stats; const stats=base?`<div class="stats">${base.map((v,j)=>`<div class="st"><span class="l">${STAT[j]}</span><span class="v">${v}</span><span class="b"><i style="width:${Math.min(v,180)/1.8}%;background:${SC[j]}"></i></span></div>`).join('')}<div class="st tot"><span class="l">Total</span><span class="v">${base.reduce((a,b)=>a+b)}</span><span class="b"></span></div></div>${st?`<div class="gmeta" style="margin-top:4px">At Lv ${s.lvl} (${s.nature}, perfect IVs): ${SKEY.map((k,j)=>`${STAT[j]} <b>${st[k]}</b>`).join(' · ')}</div>`:''}`:'<div class="k">stats unknown</div>';
@@ -1008,8 +1285,8 @@ function teamPanel(){ if(state.tab!=='team'){ $('#team').innerHTML=''; return; }
   if(wiz.open){ trainer=`<section class="tcard"><h2>${wiz.editing?'Change trainer':'New trainer'}</h2><div class="wizard">
       <div><label for="wname">Your name</label><input type="text" id="wname" value="${esc(wiz.name)}" maxlength="10" placeholder="up to 10 letters"></div>
       <div><label>Your character</label><div class="charpick">${CHARS.map(charBtn).join('')}</div></div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary" id="wcreate" ${wiz.name.trim()&&wiz.char?'':'disabled'}>${wiz.editing?'Save':'Create trainer'}</button>${DB.trainers.length?'<button class="btn" id="wcancel">Cancel</button>':''}<span class="muted" style="font-size:12px">${pendingAdd?`Pick a name and a character — <b>${esc(pendingAdd)}</b> will be added to your team right after.`:'Pick a name and a character to continue.'}</span></div></div></section>`; }
-  else { trainer=`<section class="tcard"><div class="thead"><img class="tsprite" src="${CI[c.char]||''}" alt=""><div><div class="eyebrow" style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">Trainer</div><h2 class="name">${esc(c.name)}</h2><div class="muted" style="font-size:12px">${pretty(c.char)}</div></div><div class="btns"><button class="btn" id="wedit">Change name / character</button><button class="btn danger" id="wdel">Delete trainer</button></div></div></section>`; }
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary" id="wcreate" ${wiz.name.trim()&&wiz.char?'':'disabled'}>${wiz.editing?'Save':'Create trainer'}</button>${DB.trainers.length?'<button class="btn" id="wcancel">Cancel</button>':''}<button class="btn" id="wsave" type="button" title="Reads your emulator save file and makes a trainer from it">Load save file</button><span class="muted" style="font-size:12px">${pendingAdd?`Pick a name and a character — <b>${esc(pendingAdd)}</b> will be added to your team right after.`:'Pick a name and a character to continue.'}</span></div></div></section>`; }
+  else { trainer=`<section class="tcard"><div class="thead"><img class="tsprite" src="${CI[c.char]||''}" alt=""><div><div class="eyebrow" style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">Trainer</div><h2 class="name">${esc(c.name)}</h2><div class="muted" style="font-size:12px">${pretty(c.char)}</div>${c.card&&c.card.text?`<div class="muted" style="font-size:12px;margin-top:4px">From your save: ${esc(c.card.text)}</div>`:``}</div><div class="btns"><button class="btn" id="wedit">Change name / character</button><button class="btn danger" id="wdel">Delete trainer</button></div></div></section>`; }
   const teambox = (!wiz.open && c) ? `<section class="tcard"><h2>Team <span class="muted" id="teamcount"></span></h2>
       <div class="addrow"><input type="text" id="addq" placeholder="Add a Pokémon — type a name" autocomplete="off"><div class="sugg" id="sugg" hidden></div></div>
       <div class="slots" id="slots"></div>
@@ -1056,7 +1333,7 @@ $('#team').addEventListener('input',e=>{ const t=e.target;
 $('#team').addEventListener('click',e=>{ const es=e.target.closest('#emptyslot'); if(es){ state.tab='pokemon'; state.kind='wild'; document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab==='pokemon')); document.querySelectorAll('#grp .chip').forEach(x=>x.setAttribute('aria-pressed',x.dataset.g==='wild')); syncRegionControls(); render(); window.scrollTo({top:0,behavior:'smooth'}); return; } const mi=e.target.closest('button.mvinfo'); if(mi){ showMove(mi.dataset.mv); return; }
   const ch=e.target.closest('button[data-char]'); if(ch){ wiz.char=ch.dataset.char; document.querySelectorAll('#team .lead').forEach(b=>b.classList.toggle('on',b.dataset.char===wiz.char)); const b=$('#wcreate'); if(b) b.disabled=!(wiz.name.trim()&&wiz.char); return; }
   const pf=e.target.closest('button[data-prof]'); if(pf){ DB.current=+pf.dataset.prof; wiz.open=false; saveDB(); teamPanel(); return; }
-  if(e.target.id==='wcreate'){ if(wiz.editing){ const t=DB.trainers.find(x=>x.id===wiz.editing); if(t){ t.name=wiz.name.trim(); t.char=wiz.char; } } else { const t={id:Date.now(),name:wiz.name.trim(),char:wiz.char,slots:[]}; DB.trainers.push(t); DB.current=t.id; } wiz={open:false,name:'',char:'',editing:null}; saveDB(); teamPanel(); if(pendingAdd){ const n=pendingAdd; pendingAdd=null; addToTeam(n); } return; }
+  if(e.target.id==='wsave'){ const f=$('#savefile'); f.value=''; f.click(); return; } if(e.target.id==='wcreate'){ if(wiz.editing){ const t=DB.trainers.find(x=>x.id===wiz.editing); if(t){ t.name=wiz.name.trim(); t.char=wiz.char; } } else { const t={id:Date.now(),name:wiz.name.trim(),char:wiz.char,slots:[]}; DB.trainers.push(t); DB.current=t.id; } wiz={open:false,name:'',char:'',editing:null}; saveDB(); teamPanel(); if(pendingAdd){ const n=pendingAdd; pendingAdd=null; addToTeam(n); } return; }
   if(e.target.id==='wcancel'){ wiz.open=false; if(!cur()&&DB.trainers.length) DB.current=DB.trainers[0].id; teamPanel(); return; }
   if(e.target.id==='wedit'){ const c=cur(); wiz={open:true,name:c.name,char:c.char,editing:c.id}; teamPanel(); return; }
   if(e.target.id==='wnew'){ wiz={open:true,name:'',char:'',editing:null}; teamPanel(); return; }
