@@ -240,7 +240,8 @@ function g3sectors(b, dataSize) {
   for (let s = 0; s < 2; s++) { const map = {}; let counter = -1, ok = true, n = 0;
     for (let p = 0; p < per; p++) { const o = (s * per + p) * 0x1000; if (o + 0x1000 > b.length) { ok = false; break; } if (u32(b, o + 0xFF8) !== 0x08012025) continue; const id = u16(b, o + 0xFF4); if (id > 15) continue; map[id] = o; if (id <= 13) n++; counter = u32(b, o + 0xFFC); }
     if (ok && n === 14) slots.push({ map, counter, per }); }
-  if (!slots.length) return null; if (slots.length === 1) return slots[0];
+  if (!slots.length) { let n = 0, maxId = 0; for (let p = 0; p < 32; p++) { const o = p * 0x1000; if (o + 0x1000 > b.length) break; if (u32(b, o + 0xFF8) === 0x08012025) { n++; maxId = Math.max(maxId, u16(b, o + 0xFF4)); } } if (n >= 20 && maxId >= 20) return { single28: true }; return null; }
+  if (slots.length === 1) return slots[0];
   const [a, c] = slots; if (a.counter === 0xFFFFFFFF && c.counter === 0) return c; if (c.counter === 0xFFFFFFFF && a.counter === 0) return a; return c.counter > a.counter ? c : a;
 }
 function parseG3(b, opts) {
@@ -271,7 +272,7 @@ function parseG3(b, opts) {
     for (let bx = 0; bx < nb; bx++) { const box = { name: str3(store, 4 + nb * 2400 + bx * 9, 8) || 'Box ' + (bx + 1), mons: [] }; for (let s = 0; s < 30; s++) { const m = pk3(store, 4 + (bx * 30 + s) * 80, false, layout === 'compressed' ? 'compressed' : layout === 'expansion' ? 'expansion' : ''); if (m && m.species) { m.slot = s; box.mons.push(m); } } out.boxes.push(box); }
   }
   out.currentBox = store[0];
-  for (const m of out.party.concat(out.boxes.flatMap(x => x.mons))) { m.metLocName = G3.loc(game, m.metLoc); m.nat = (layout === 'expansion' || layout === 'compressed') ? (m.species <= 905 ? m.species : 0) : g3nat(m.species); }
+  for (const m of out.party.concat(out.boxes.flatMap(x => x.mons))) { m.metLocName = G3.loc(game, m.metLoc); m.nat = (layout === 'expansion' || layout === 'compressed') ? (m.species <= 905 ? m.species : 0) : g3nat(m.species); m.uncertain = layout === 'expansion' || layout === 'compressed' || layout === 'cfru'; }
   return out;
 }
 
@@ -289,6 +290,7 @@ function parse(buf, opts) {
   const b = unwrap(buf); let r = null;
   if (b.length >= 0x80000) r = parseG4(b) || parseG5(b);
   if (!r) r = parseG3(b, opts);
+  if (r && r.single28) return { error: 'This save keeps everything in one slot of 28 sectors, the way Elite Redux and Emerald Imperium do. Those two games cannot be read yet.' };
   if (!r) return { error: 'This file is not a save this site can read. Supported: GBA saves (.sav, 128 KB) and DS saves (.sav/.dsv, 512 KB) from Emerald, FireRed/LeafGreen, Diamond/Pearl/Platinum, HeartGold/SoulSilver, Black/White and Black 2/White 2 bases.' };
   for (const m of r.party.concat(r.boxes.flatMap(x => x.mons))) { if (m.nat === undefined) m.nat = m.species; }
   r.all = r.party.map(m => ({ ...m, where: 'party' })).concat(r.boxes.flatMap((bx, i) => bx.mons.map(m => ({ ...m, where: 'box', box: i + 1, boxName: bx.name }))));
@@ -333,7 +335,7 @@ function stash(buf, name) { const u = new Uint8Array(buf); let s = ''; for (let 
 function takeStash() { let j = null; try { j = sessionStorage.getItem('pg-pending-save'); if (j) sessionStorage.removeItem('pg-pending-save'); } catch (e) {} if (!j) return null; try { const o = JSON.parse(j); const bin = atob(o.b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { name: o.name, buf: u.buffer }; } catch (e) { return null; } }
 return { parse, detect, match, gameOf, stash, takeStash, statsOf, fits, identify, GUIDES, locName, levelOf, expAt, NATURES, G3, MOVES, moveName: id => MOVES[id] || '' };
 })();
-</script><link rel="icon" type="image/png" sizes="96x96" href="../../favicon.png"><link rel="apple-touch-icon" href="../../apple-touch-icon.png"><script src="data.js?v=8a559695"></script></head><body><meta name="claude:viewport-fit-sides" content="cover">
+</script><link rel="icon" type="image/png" sizes="96x96" href="../../favicon.png"><link rel="apple-touch-icon" href="../../apple-touch-icon.png"><script src="data.js?v=248aeab9"></script></head><body><meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* layout: sticky filter rail on top, card grid below; type colours are fixed, chrome follows the theme */
 :root {
@@ -710,10 +712,10 @@ function saveExtra(r){ const need=(r.party||[]).filter(m=>!m.isEgg&&(!saveSpecie
       if(!pk) pk=fit(true);
       if(!pk){ const nn=String(m.nick||'').trim().toLowerCase(); const sp=Object.values(D.species).find(x=>x.name.toLowerCase()===nn); if(sp) pk=D.pokemon[sp.forms[0]]; }
       if(!pk) pk=fit(false);
-      if(pk){ const e=mk(pk); if(!SPEC[e.name]&&!found.some(x=>x.name===e.name)) found.push(e); } }
+      if(pk){ const e=mk(pk); m.spName=e.name; if(!SPEC[e.name]&&!found.some(x=>x.name===e.name)) found.push(e); } }
     regExtra(found); try{ localStorage.setItem(EXTRAKEY, JSON.stringify(EXTRAS)); }catch(e){}
     if(found.length){ r.warn=r.warn||[]; r.warn.push('Not in this guide\'s own list, shown from the Pokédex data: '+found.map(e=>e.name).join(', ')+'.'); } }).catch(()=>{}); }
-function saveSpecies(m){ const F=saveForms(), pick=c=>c.find(x=>x.p.forms[0][0].name===x.f.name)||c[0]; const byNat=m.nat?F.filter(x=>x.f.dex===m.nat):[]; if(byNat.length) return pick(byNat);
+function saveSpecies(m){ const F=saveForms(), pick=c=>c.find(x=>x.p.forms[0][0].name===x.f.name)||c[0]; if(m.spName&&SPEC[m.spName]){ const c=F.filter(x=>x.f.name===m.spName); if(c.length) return pick(c); } const byNat=m.nat?F.filter(x=>x.f.dex===m.nat):[]; if(byNat.length) return pick(byNat); if(m.nat) return null; // a known number missing from this guide is looked up in the Pokédex data instead
   const fit=sure=>{ if(!m.stats||!m.uncertain) return null; const cs=F.filter(x=>x.f.stats); const base=cs.filter(x=>x.p.forms[0][0].name===x.f.name); const id=PGSave.identify(m, base.map(x=>({k:x,stats:x.f.stats})))||PGSave.identify(m, cs.map(x=>({k:x,stats:x.f.stats}))); if(!id||(sure&&!id.sure)) return null; if(id.nature!==m.nature%25){ m.nature=id.nature; m.natureName=PGSave.NATURES[id.nature]; } return id.k; };
   const s1=fit(true); if(s1) return s1; const nn=String(m.nick||'').trim().toLowerCase(); const byName=nn?F.filter(x=>x.f.name.toLowerCase()===nn):[]; m.byName=false; if(byName.length){ m.byName=!!(m.stats&&m.uncertain); return pick(byName); } return fit(false); }
 function saveArea(m){ const name=m.metLocName; if(!name) return null; const A=areaList(); const norm=s=>String(s).toLowerCase().replace(/[’']/g,'').replace(/\s*\(.*\)$/,'').trim(); const n=norm(name);

@@ -213,7 +213,8 @@ function g3sectors(b, dataSize) {
   for (let s = 0; s < 2; s++) { const map = {}; let counter = -1, ok = true, n = 0;
     for (let p = 0; p < per; p++) { const o = (s * per + p) * 0x1000; if (o + 0x1000 > b.length) { ok = false; break; } if (u32(b, o + 0xFF8) !== 0x08012025) continue; const id = u16(b, o + 0xFF4); if (id > 15) continue; map[id] = o; if (id <= 13) n++; counter = u32(b, o + 0xFFC); }
     if (ok && n === 14) slots.push({ map, counter, per }); }
-  if (!slots.length) return null; if (slots.length === 1) return slots[0];
+  if (!slots.length) { let n = 0, maxId = 0; for (let p = 0; p < 32; p++) { const o = p * 0x1000; if (o + 0x1000 > b.length) break; if (u32(b, o + 0xFF8) === 0x08012025) { n++; maxId = Math.max(maxId, u16(b, o + 0xFF4)); } } if (n >= 20 && maxId >= 20) return { single28: true }; return null; }
+  if (slots.length === 1) return slots[0];
   const [a, c] = slots; if (a.counter === 0xFFFFFFFF && c.counter === 0) return c; if (c.counter === 0xFFFFFFFF && a.counter === 0) return a; return c.counter > a.counter ? c : a;
 }
 function parseG3(b, opts) {
@@ -244,7 +245,7 @@ function parseG3(b, opts) {
     for (let bx = 0; bx < nb; bx++) { const box = { name: str3(store, 4 + nb * 2400 + bx * 9, 8) || 'Box ' + (bx + 1), mons: [] }; for (let s = 0; s < 30; s++) { const m = pk3(store, 4 + (bx * 30 + s) * 80, false, layout === 'compressed' ? 'compressed' : layout === 'expansion' ? 'expansion' : ''); if (m && m.species) { m.slot = s; box.mons.push(m); } } out.boxes.push(box); }
   }
   out.currentBox = store[0];
-  for (const m of out.party.concat(out.boxes.flatMap(x => x.mons))) { m.metLocName = G3.loc(game, m.metLoc); m.nat = (layout === 'expansion' || layout === 'compressed') ? (m.species <= 905 ? m.species : 0) : g3nat(m.species); }
+  for (const m of out.party.concat(out.boxes.flatMap(x => x.mons))) { m.metLocName = G3.loc(game, m.metLoc); m.nat = (layout === 'expansion' || layout === 'compressed') ? (m.species <= 905 ? m.species : 0) : g3nat(m.species); m.uncertain = layout === 'expansion' || layout === 'compressed' || layout === 'cfru'; }
   return out;
 }
 
@@ -262,6 +263,7 @@ function parse(buf, opts) {
   const b = unwrap(buf); let r = null;
   if (b.length >= 0x80000) r = parseG4(b) || parseG5(b);
   if (!r) r = parseG3(b, opts);
+  if (r && r.single28) return { error: 'This save keeps everything in one slot of 28 sectors, the way Elite Redux and Emerald Imperium do. Those two games cannot be read yet.' };
   if (!r) return { error: 'This file is not a save this site can read. Supported: GBA saves (.sav, 128 KB) and DS saves (.sav/.dsv, 512 KB) from Emerald, FireRed/LeafGreen, Diamond/Pearl/Platinum, HeartGold/SoulSilver, Black/White and Black 2/White 2 bases.' };
   for (const m of r.party.concat(r.boxes.flatMap(x => x.mons))) { if (m.nat === undefined) m.nat = m.species; }
   r.all = r.party.map(m => ({ ...m, where: 'party' })).concat(r.boxes.flatMap((bx, i) => bx.mons.map(m => ({ ...m, where: 'box', box: i + 1, boxName: bx.name }))));
