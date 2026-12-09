@@ -7,8 +7,8 @@
   "version": "v1.07 (24 Apr 2023)",
   "author": "dekzeh",
   "data_as_of": "2026-12-01",
-  "species": 639,
-  "bosses": 405
+  "species": 868,
+  "bosses": 423
  },
  "radical-red": {
   "slug": "radical-red",
@@ -17,9 +17,9 @@
   "base": "Pok\u00e9mon FireRed (GBA)",
   "version": "v4.1 (Mar 2024)",
   "author": "soupercell & Yuuiii",
-  "data_as_of": "2026-12-02",
-  "species": 937,
-  "bosses": 54
+  "data_as_of": "2026-12-09",
+  "species": 1115,
+  "bosses": 449
  },
  "emerald-imperium": {
   "slug": "emerald-imperium",
@@ -29,19 +29,19 @@
   "version": "v1.3.1 (Sep 2025)",
   "author": "iriv24",
   "data_as_of": "2026-12-02",
-  "species": 940,
-  "bosses": 762
+  "species": 1033,
+  "bosses": 778
  },
  "platinum-kaizo": {
   "slug": "platinum-kaizo",
   "title": "Platinum Kaizo Guide",
   "short": "Platinum Kaizo",
   "base": "Pok\u00e9mon Platinum (DS)",
-  "version": "Final / Nightmare Update (16 Apr 2026)",
+  "version": "The Pumpkin Patch (1 Dec 2026)",
   "author": "SinisterHoodedFigure & Mr. Keating",
-  "data_as_of": "2026-12-03",
-  "species": 480,
-  "bosses": 349
+  "data_as_of": "2026-12-09",
+  "species": 507,
+  "bosses": 472
  },
  "sacred-gold": {
   "slug": "sacred-gold",
@@ -51,8 +51,8 @@
   "version": "v1.05 Complete (1 Jun 2012)",
   "author": "Drayano",
   "data_as_of": "2026-12-02",
-  "species": 466,
-  "bosses": 476
+  "species": 464,
+  "bosses": 475
  },
  "renegade-platinum": {
   "slug": "renegade-platinum",
@@ -62,7 +62,7 @@
   "version": "v1.3.0 (16 Apr 2019)",
   "author": "Drayano",
   "data_as_of": "2026-12-02",
-  "species": 480,
+  "species": 472,
   "bosses": 528
  },
  "blaze-black-2-redux": {
@@ -73,8 +73,8 @@
   "version": "v1.4.1",
   "author": "Drayano & the Redux team",
   "data_as_of": "2026-12-02",
-  "species": 666,
-  "bosses": 412
+  "species": 661,
+  "bosses": 414
  },
  "emerald-kaizo": {
   "slug": "emerald-kaizo",
@@ -84,8 +84,8 @@
   "version": "community docs 2021",
   "author": "SinisterHoodedFigure",
   "data_as_of": "2026-12-02",
-  "species": 410,
-  "bosses": 435
+  "species": 415,
+  "bosses": 439
  },
  "fire-red-omega": {
   "slug": "fire-red-omega",
@@ -95,8 +95,8 @@
   "version": "v1.0.1",
   "author": "Drayano",
   "data_as_of": "2026-12-02",
-  "species": 417,
-  "bosses": 264
+  "species": 414,
+  "bosses": 270
  },
  "unbound": {
   "slug": "unbound",
@@ -106,8 +106,8 @@
   "version": "v2.1.1.1",
   "author": "Skeli",
   "data_as_of": "2026-12-02",
-  "species": 844,
-  "bosses": 341
+  "species": 946,
+  "bosses": 488
  },
  "lazarus": {
   "slug": "lazarus",
@@ -117,7 +117,7 @@
   "version": "v2.0 (12 Feb 2026)",
   "author": "Nemo622",
   "data_as_of": "2026-12-02",
-  "species": 471,
+  "species": 472,
   "bosses": 218
  },
  "elite-redux": {
@@ -128,8 +128,8 @@
   "version": "v2.65.5 (data export 6 Nov 2026)",
   "author": "Darkyy92 & the Elite Redux team",
   "data_as_of": "2026-12-02",
-  "species": 1028,
-  "bosses": 837
+  "species": 1052,
+  "bosses": 817
  },
  "inclement-emerald": {
   "slug": "inclement-emerald",
@@ -139,7 +139,7 @@
   "version": "v1.13 (Rebalanced build, Nov 2021)",
   "author": "Buffel Saft",
   "data_as_of": "2026-12-02",
-  "species": 754,
-  "bosses": 43
+  "species": 800,
+  "bosses": 523
  }
 }
