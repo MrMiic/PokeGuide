@@ -220,6 +220,19 @@ function pk3q(d, o) { // Pokémon Quetzal: plain data, substructs in order, curr
   m.exp = 0; // the experience field is not where vanilla keeps it; the level is used instead
   m.hp = d[o + 0x23] | (d[o + 0x24] << 8); m.level = d[o + 0x58]; m.stats = [u16(d, o + 0x5A), u16(d, o + 0x5C), u16(d, o + 0x5E), u16(d, o + 0x62), u16(d, o + 0x64), u16(d, o + 0x60)];
   return m; }
+// Stats a Pokémon would have from base stats, level, IVs, EVs and nature (Gen 3+ formula); used to identify
+// a species when a hack numbers its species in its own way. Stat order: hp, atk, def, spa, spd, spe.
+function statsOf(base, level, ivs, evs, nature) { const plus = Math.floor((nature || 0) / 5), minus = (nature || 0) % 5, slot = [-1, 0, 1, 3, 4, 2]; const out = [];
+  for (let i = 0; i < 6; i++) { const inner = Math.floor((2 * base[i] + ((ivs || [])[i] || 0) + Math.floor(((evs || [])[i] || 0) / 4)) * level / 100);
+    if (i === 0) { out.push(inner + level + 10); continue; } let v = inner + 5; if (plus !== minus) { if (slot[i] === plus) v = Math.floor(v * 1.1); else if (slot[i] === minus) v = Math.floor(v * 0.9); } out.push(v); }
+  return out; }
+function fits(m, base) { if (!m || !m.stats || !m.level || !base || base.length < 6) return false; const s = statsOf(base, m.level, m.ivs, m.evs, m.nature % 25); return s.every((v, i) => v === m.stats[i]); }
+// Pick the species from a list of candidates {k, stats} by the stats a Pokémon actually has. Tries the nature from the
+// personality first, then every nature (a changed nature, as with a mint); returns {k, nature} or null when it is not unique.
+function identify(m, cands) { if (!m || !m.stats || !m.level) return null; const n0 = (m.nature || 0) % 25;
+  const same = cands.filter(c => c.stats && fits(m, c.stats)); if (same.length) return { k: same[0].k, nature: n0, sure: same.length === 1 };
+  const hits = []; for (const c of cands) { if (!c.stats) continue; for (let n = 0; n < 25; n++) { if (n === n0) continue; const s = statsOf(c.stats, m.level, m.ivs, m.evs, n); if (s.every((v, i) => v === m.stats[i])) hits.push({ k: c.k, nature: n }); } }
+  if (!hits.length) return null; const keys = new Set(hits.map(h => h.k)); return { k: hits[0].k, nature: hits[0].nature, sure: keys.size === 1 && hits.length === 1 }; }
 function g3sectors(b, dataSize) {
   // returns {slot:{id→offset}, counter} for the best slot
   const slots = []; let per = 14; // Quetzal keeps 16 sectors per slot (ids 0-15)
@@ -318,9 +331,9 @@ function detect(buf) { // which game and which save layout a file most likely is
 function match(det) { return GUIDES.filter(x => x.game === det.game).map(x => ({ ...x, exact: x.layout === 'ds' || x.layout === det.layout || (x.layout === 'expansion' && det.layout === 'compressed'), custom: x.layout === 'custom' })).sort((a, b) => (b.exact - a.exact) || (a.custom - b.custom)); }
 function stash(buf, name) { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); sessionStorage.setItem('pg-pending-save', JSON.stringify({ name, b64: btoa(s) })); }
 function takeStash() { let j = null; try { j = sessionStorage.getItem('pg-pending-save'); if (j) sessionStorage.removeItem('pg-pending-save'); } catch (e) {} if (!j) return null; try { const o = JSON.parse(j); const bin = atob(o.b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { name: o.name, buf: u.buffer }; } catch (e) { return null; } }
-return { parse, detect, match, gameOf, stash, takeStash, GUIDES, locName, levelOf, expAt, NATURES, G3, MOVES, moveName: id => MOVES[id] || '' };
+return { parse, detect, match, gameOf, stash, takeStash, statsOf, fits, identify, GUIDES, locName, levelOf, expAt, NATURES, G3, MOVES, moveName: id => MOVES[id] || '' };
 })();
-</script><link rel="icon" type="image/png" sizes="96x96" href="../../favicon.png"><link rel="apple-touch-icon" href="../../apple-touch-icon.png"><script src="data.js?v=e8b84aea"></script></head><body><meta name="claude:viewport-fit-sides" content="cover">
+</script><link rel="icon" type="image/png" sizes="96x96" href="../../favicon.png"><link rel="apple-touch-icon" href="../../apple-touch-icon.png"><script src="data.js?v=5b4cb071"></script></head><body><meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* layout: sticky filter rail on top, card grid below; type colours are fixed, chrome follows the theme */
 :root {
@@ -678,14 +691,38 @@ function savePick(det, buf, name){ const list=PGSave.match(det).filter(g=>g.slug
   document.body.appendChild(box); box.addEventListener('click',e=>{ const b=e.target.closest('[data-sg]'); if(!b){ if(e.target===box) box.remove(); return; } const p=b.dataset.sg; box.remove(); if(!p) return; try{ PGSave.stash(buf,name); }catch(err){ alert('The save file could not be carried over. Open that guide and use its Load save file button.'); return; } location.href=ROOTP+p; }); }
 document.addEventListener('click',e=>{ if(e.target.closest('#hdrsave')){ const f=$('#hdrsavefile'); f.value=''; f.click(); } });
 document.addEventListener('change',e=>{ if(e.target.id==='hdrsavefile') saveImportFile(e.target.files&&e.target.files[0]); });
-function saveForms(){ if(saveForms.c) return saveForms.c; const o=[]; P.forEach(p=>p.forms.flat().forEach(f=>{ if(f&&f.dex) o.push({p,f}); })); return saveForms.c=o; }
-function saveSpecies(m){ if(!m.nat){ const nn=String(m.nick||'').trim().toLowerCase(); if(!nn) return null; const c=saveForms().filter(x=>x.f.name.toLowerCase()===nn); return c.length?(c.find(x=>x.p.forms[0][0].name===x.f.name)||c[0]):null; } const c=saveForms().filter(x=>x.f.dex===m.nat); if(!c.length) return null; return c.find(x=>x.p.forms[0][0].name===x.f.name)||c[0]; }
+function saveForms(){ if(saveForms.c) return saveForms.c; const o=[]; P.forEach(p=>p.forms.flat().forEach(f=>{ if(f&&f.dex) o.push({p,f}); })); EXTRAS.forEach(e=>o.push({p:{id:'x'+e.name,kind:'extra',region:'Other',base:e.name,line:[],where:[],forms:[[e]]},f:e})); return saveForms.c=o; }
+// Pokémon that are in a save but not in this guide's own list are shown from the Pokédex data (loaded only when needed)
+const EXTRAKEY='pg-extra-'+MYSLUG, EXTRAS=[];
+function regExtra(list){ for(const e of (list||[])){ if(!e||!e.name||SPEC[e.name]) continue; SPEC[e.name]=e; EXTRAS.push(e); } saveForms.c=null; }
+try{ regExtra(JSON.parse(localStorage.getItem(EXTRAKEY)||'[]')); }catch(e){}
+function saveExtra(r){ const need=(r.party||[]).filter(m=>!m.isEgg&&(!saveSpecies(m)||m.byName)); if(!need.length) return Promise.resolve();
+  const load=src=>new Promise((ok,bad)=>{ const s=document.createElement('script'); s.src=ROOTP+src; s.onload=ok; s.onerror=bad; document.head.appendChild(s); });
+  return Promise.all([load('data/pokemon.js'),load('data/moves.js'),load('data/abilities.js')]).then(()=>{ const D=self.DEX_POKEMON, MV=self.DEX_MOVES||{}, AB=self.DEX_ABILITIES||{}; const title=x=>String(x||'').split('-').map(w=>w?w[0].toUpperCase()+w.slice(1):'').join(' ');
+    const ofSlug={}; Object.values(D.species).forEach(sp=>(sp.forms||[]).forEach(f=>{ ofSlug[f]=sp; }));
+    const mk=(pk)=>{ const sp=ofSlug[pk.slug]||{}; const base=sp.forms&&sp.forms[0]===pk.slug; const nm=base?sp.name:title(pk.slug); const ab=pk.abilities||[]; const an=a=>(AB[a[0]]||{}).name||title(a[0]); ab.forEach(a=>{ if(AB[a[0]]&&!DESC[an(a)]) DESC[an(a)]=AB[a[0]].effect||''; });
+      const moves=((pk.learn||{}).level||[]).map(([lv,ms])=>{ const mv=MV[ms]||{}; return [lv||1, mv.name||title(ms), title(mv.type), mv.cls||'status', mv.power||null, mv.acc||null]; });
+      return {name:nm, types:(pk.types||[]).map(title), abilities:ab.map(an), hidden:ab.filter(a=>a[1]).map(an), stats:pk.stats, moves:{src:(pk.learn||{}).src||'', moves}, img:ROOTP+'sprites/'+pk.slug+'.png', w:96, h:96, catch:sp.catch, growth:sp.growth, gender:sp.gender, dex:sp.id, extra:true}; };
+    const all=Object.values(D.pokemon).filter(p=>p.stats); const found=[]; const baseAll=all.filter(p=>ofSlug[p.slug]&&ofSlug[p.slug].forms[0]===p.slug);
+    const fitOf=(m,sure)=>{ if(!m.stats) return null; const id=PGSave.identify(m, baseAll.map(p=>({k:p,stats:p.stats})))||PGSave.identify(m, all.map(p=>({k:p,stats:p.stats}))); if(!id||(sure&&!id.sure)) return null; if(id.nature!==m.nature%25){ m.nature=id.nature; m.natureName=PGSave.NATURES[id.nature]; } return id.k; };
+    for(const m of need){ let pk=null; if(m.nat&&D.species[m.nat]) pk=D.pokemon[D.species[m.nat].forms[0]]; if(!pk&&m.byName){ const f=fitOf(m,true); if(!f) continue; pk=f; }
+      const fit=sure=>fitOf(m,sure);
+      if(!pk) pk=fit(true);
+      if(!pk){ const nn=String(m.nick||'').trim().toLowerCase(); const sp=Object.values(D.species).find(x=>x.name.toLowerCase()===nn); if(sp) pk=D.pokemon[sp.forms[0]]; }
+      if(!pk) pk=fit(false);
+      if(pk){ const e=mk(pk); if(!SPEC[e.name]&&!found.some(x=>x.name===e.name)) found.push(e); } }
+    regExtra(found); try{ localStorage.setItem(EXTRAKEY, JSON.stringify(EXTRAS)); }catch(e){}
+    if(found.length){ r.warn=r.warn||[]; r.warn.push('Not in this guide\'s own list, shown from the Pokédex data: '+found.map(e=>e.name).join(', ')+'.'); } }).catch(()=>{}); }
+function saveSpecies(m){ const F=saveForms(), pick=c=>c.find(x=>x.p.forms[0][0].name===x.f.name)||c[0]; const byNat=m.nat?F.filter(x=>x.f.dex===m.nat):[]; if(byNat.length) return pick(byNat);
+  const fit=sure=>{ if(!m.stats||!m.uncertain) return null; const cs=F.filter(x=>x.f.stats); const base=cs.filter(x=>x.p.forms[0][0].name===x.f.name); const id=PGSave.identify(m, base.map(x=>({k:x,stats:x.f.stats})))||PGSave.identify(m, cs.map(x=>({k:x,stats:x.f.stats}))); if(!id||(sure&&!id.sure)) return null; if(id.nature!==m.nature%25){ m.nature=id.nature; m.natureName=PGSave.NATURES[id.nature]; } return id.k; };
+  const s1=fit(true); if(s1) return s1; const nn=String(m.nick||'').trim().toLowerCase(); const byName=nn?F.filter(x=>x.f.name.toLowerCase()===nn):[]; m.byName=false; if(byName.length){ m.byName=!!(m.stats&&m.uncertain); return pick(byName); } return fit(false); }
 function saveArea(m){ const name=m.metLocName; if(!name) return null; const A=areaList(); const norm=s=>String(s).toLowerCase().replace(/[’']/g,'').replace(/\s*\(.*\)$/,'').trim(); const n=norm(name);
   const sec=findSec(name); if(sec){ const a=A.get(sec.region+'|'+sec.name); if(a) return a; }
   for(const a of A.values()) if(norm(a.name)===n) return a;
   for(const a of A.values()) if(a.rows.some(r=>{ const l=norm(r.w.loc); return l===n||l.startsWith(n+' ')||l.startsWith(n+' -'); })) return a;
   return null; }
-function saveImport(r){ const mons=r.all.filter(m=>!m.isEgg&&!m.badEgg); const enc={}, got=[], unknownSp=[], unknownLoc=[]; let starter=''; const starters=P.filter(p=>p.kind==='starter').map(p=>p.forms[0][0].name);
+function saveImport(r){ saveExtra(r).then(()=>saveImport2(r)); }
+function saveImport2(r){ const mons=r.all.filter(m=>!m.isEgg&&!m.badEgg); const enc={}, got=[], unknownSp=[], unknownLoc=[]; let starter=''; const starters=P.filter(p=>p.kind==='starter').map(p=>p.forms[0][0].name);
   for(const m of mons){ const sp=saveSpecies(m); if(!sp){ unknownSp.push(m.nick||('#'+m.species)); continue; } const base=sp.p.forms[0][0].name, name=sp.f.name;
     if(!starter&&starters.includes(base)&&m.metLevel<=5){ starter=base; continue; }
     const a=saveArea(m); const specialCard=P.some(p=>p.kind==='special'&&p.forms.flat().some(f=>f&&f.name===name));

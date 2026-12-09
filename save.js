@@ -193,6 +193,19 @@ function pk3q(d, o) { // Pokémon Quetzal: plain data, substructs in order, curr
   m.exp = 0; // the experience field is not where vanilla keeps it; the level is used instead
   m.hp = d[o + 0x23] | (d[o + 0x24] << 8); m.level = d[o + 0x58]; m.stats = [u16(d, o + 0x5A), u16(d, o + 0x5C), u16(d, o + 0x5E), u16(d, o + 0x62), u16(d, o + 0x64), u16(d, o + 0x60)];
   return m; }
+// Stats a Pokémon would have from base stats, level, IVs, EVs and nature (Gen 3+ formula); used to identify
+// a species when a hack numbers its species in its own way. Stat order: hp, atk, def, spa, spd, spe.
+function statsOf(base, level, ivs, evs, nature) { const plus = Math.floor((nature || 0) / 5), minus = (nature || 0) % 5, slot = [-1, 0, 1, 3, 4, 2]; const out = [];
+  for (let i = 0; i < 6; i++) { const inner = Math.floor((2 * base[i] + ((ivs || [])[i] || 0) + Math.floor(((evs || [])[i] || 0) / 4)) * level / 100);
+    if (i === 0) { out.push(inner + level + 10); continue; } let v = inner + 5; if (plus !== minus) { if (slot[i] === plus) v = Math.floor(v * 1.1); else if (slot[i] === minus) v = Math.floor(v * 0.9); } out.push(v); }
+  return out; }
+function fits(m, base) { if (!m || !m.stats || !m.level || !base || base.length < 6) return false; const s = statsOf(base, m.level, m.ivs, m.evs, m.nature % 25); return s.every((v, i) => v === m.stats[i]); }
+// Pick the species from a list of candidates {k, stats} by the stats a Pokémon actually has. Tries the nature from the
+// personality first, then every nature (a changed nature, as with a mint); returns {k, nature} or null when it is not unique.
+function identify(m, cands) { if (!m || !m.stats || !m.level) return null; const n0 = (m.nature || 0) % 25;
+  const same = cands.filter(c => c.stats && fits(m, c.stats)); if (same.length) return { k: same[0].k, nature: n0, sure: same.length === 1 };
+  const hits = []; for (const c of cands) { if (!c.stats) continue; for (let n = 0; n < 25; n++) { if (n === n0) continue; const s = statsOf(c.stats, m.level, m.ivs, m.evs, n); if (s.every((v, i) => v === m.stats[i])) hits.push({ k: c.k, nature: n }); } }
+  if (!hits.length) return null; const keys = new Set(hits.map(h => h.k)); return { k: hits[0].k, nature: hits[0].nature, sure: keys.size === 1 && hits.length === 1 }; }
 function g3sectors(b, dataSize) {
   // returns {slot:{id→offset}, counter} for the best slot
   const slots = []; let per = 14; // Quetzal keeps 16 sectors per slot (ids 0-15)
@@ -291,5 +304,5 @@ function detect(buf) { // which game and which save layout a file most likely is
 function match(det) { return GUIDES.filter(x => x.game === det.game).map(x => ({ ...x, exact: x.layout === 'ds' || x.layout === det.layout || (x.layout === 'expansion' && det.layout === 'compressed'), custom: x.layout === 'custom' })).sort((a, b) => (b.exact - a.exact) || (a.custom - b.custom)); }
 function stash(buf, name) { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); sessionStorage.setItem('pg-pending-save', JSON.stringify({ name, b64: btoa(s) })); }
 function takeStash() { let j = null; try { j = sessionStorage.getItem('pg-pending-save'); if (j) sessionStorage.removeItem('pg-pending-save'); } catch (e) {} if (!j) return null; try { const o = JSON.parse(j); const bin = atob(o.b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { name: o.name, buf: u.buffer }; } catch (e) { return null; } }
-return { parse, detect, match, gameOf, stash, takeStash, GUIDES, locName, levelOf, expAt, NATURES, G3, MOVES, moveName: id => MOVES[id] || '' };
+return { parse, detect, match, gameOf, stash, takeStash, statsOf, fits, identify, GUIDES, locName, levelOf, expAt, NATURES, G3, MOVES, moveName: id => MOVES[id] || '' };
 })();
