@@ -9,6 +9,42 @@ const SC = ["#6dc36d","#e8a04a","#e6c84a","#5b9be6","#5fc3a4","#e66aa1"];
 const GENNAME = {1:'Kanto',2:'Johto',3:'Hoenn',4:'Sinnoh',5:'Unova',6:'Kalos',7:'Alola',8:'Galar',9:'Paldea'};
 const VGNAME = {'scarlet-violet':'Scarlet / Violet','the-indigo-disk':'Scarlet / Violet (DLC)','the-teal-mask':'Scarlet / Violet (DLC)','legends-arceus':'Legends: Arceus','brilliant-diamond-and-shining-pearl':'Brilliant Diamond / Shining Pearl','sword-shield':'Sword / Shield','the-crown-tundra':'Sword / Shield (DLC)','the-isle-of-armor':'Sword / Shield (DLC)','lets-go-pikachu-lets-go-eevee':"Let's Go","ultra-sun-ultra-moon":'Ultra Sun / Ultra Moon','sun-moon':'Sun / Moon','omega-ruby-alpha-sapphire':'Omega Ruby / Alpha Sapphire','x-y':'X / Y','black-2-white-2':'Black 2 / White 2','black-white':'Black / White','heartgold-soulsilver':'HeartGold / SoulSilver','platinum':'Platinum','diamond-pearl':'Diamond / Pearl','firered-leafgreen':'FireRed / LeafGreen','emerald':'Emerald','ruby-sapphire':'Ruby / Sapphire','crystal':'Crystal','gold-silver':'Gold / Silver','yellow':'Yellow','red-blue':'Red / Blue'};
 const T = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+const CC={lv:20,hp:100,one:false,st:'none',turn:1,night:false,water:false,again:false};
+function catchChance(gen,rate,baseHP,lv,hpPct,status,ball){ const M=Math.floor((2*baseHP+15)*lv/100)+lv+10; const H=hpPct<=0?1:Math.max(1,Math.round(M*hpPct/100));
+  let st=1; if(status==='sleep'||status==='freeze') st=gen>=5?2.5:2; else if(status!=='none') st=1.5;
+  let a=(3*M-2*H)*rate*ball/(3*M); if(gen<5) a=Math.floor(a); a*=st; if(a>=255) return 1; if(a<=0) return 0;
+  if(gen<5){ const b=1048560/Math.sqrt(Math.sqrt(16711680/a)); return Math.pow(b/65536,4); } const b=65536/Math.pow(255/a,0.1875); return Math.pow(b/65536,3); }
+function ballList(gen,types,speed,c){ const bug=types.map(T).includes('Bug'), wat=types.map(T).includes('Water');
+  return [['Poké Ball',1,''],['Great Ball',1.5,''],['Ultra Ball',2,''],
+    ['Net Ball',(bug||wat)?(gen>=7?3.5:3):1,'Bug or Water type'],
+    ['Nest Ball',Math.max(1,((gen>=5?41:40)-c.lv)/10),'low level'],
+    ['Repeat Ball',c.again?(gen>=7?3.5:3):1,'caught this species before'],
+    ['Timer Ball',gen>=5?Math.min(4,1+(c.turn-1)*0.3):(c.turn<=10?1:c.turn<=20?2:c.turn<=30?3:4),'later turns'],
+    ['Quick Ball',c.turn===1?(gen>=5?5:4):1,'first turn'],
+    ['Dusk Ball',c.night?(gen>=7?3:3.5):1,'night or cave'],
+    ['Dive Ball',c.water?3.5:1,'surfing or fishing'],
+    ['Lure Ball',c.water?(gen>=7?5:3):1,'fishing'],
+    ['Fast Ball',speed>=100?4:1,'base Speed 100 or more'],
+    ['Master Ball',255,'']]; }
+function ccRows(gen,rate,types,stats){ const c=CC; const pct=v=>v>=0.9995?'100%':v<0.001?'0%':(v*100).toFixed(v<0.1?1:0)+'%';
+  const rows=ballList(gen,types,stats[5]||0,c).map(([n,m,why])=>[n,catchChance(gen,rate,stats[0],c.lv,c.one?0:c.hp,c.st,m),why,m]).sort((a,b)=>b[1]-a[1]||a[3]-b[3]);
+  return rows.map(([n,v,why,m])=>`<tr${m===1&&why?' class="off"':''}><td>${n}</td><td>${pct(v)}</td><td class="muted">${m===1&&why?'needs '+why:v>=0.9995?'one throw':v<=0?'':Math.ceil(Math.log(0.1)/Math.log(1-v))+' for 90%'}</td></tr>`).join(''); }
+function ccForm(gen,rate,types,stats){ const c=CC; if(gen===0||rate==null||!stats) return '';
+  return `<section class="ccsec"><h4>Catch chance</h4><div class="gmeta">Catch rate ${rate}. Chance per throw at this level, HP and status.</div><div class="ccform">
+    <label>Level <input type="number" id="cclv" min="1" max="100" value="${c.lv}"></label>
+    <label>Status <select id="ccst">${[['none','none'],['sleep','asleep'],['freeze','frozen'],['para','paralysed'],['burn','burned'],['poison','poisoned']].map(([v,l])=>`<option value="${v}"${c.st===v?' selected':''}>${l}</option>`).join('')}</select></label>
+    <label>HP <input type="range" id="cchp" min="1" max="100" value="${c.hp}"${c.one?' disabled':''}> <b id="cchpv">${c.one?'1 HP':c.hp+'%'}</b></label>
+    <label class="chk"><input type="checkbox" id="ccone"${c.one?' checked':''}> at 1 HP</label>
+    <label>Turn <input type="number" id="ccturn" min="1" max="99" value="${c.turn}"></label>
+    <label class="chk"><input type="checkbox" id="ccnight"${c.night?' checked':''}> night or in a cave</label>
+    <label class="chk"><input type="checkbox" id="ccwater"${c.water?' checked':''}> surfing or fishing</label>
+    <label class="chk"><input type="checkbox" id="ccagain"${c.again?' checked':''}> caught this species before</label></div>
+    <table class="cctab"><tbody>${ccRows(gen,rate,types,stats)}</tbody></table></section>`; }
+function ccInput(root,e,redo){ const t=e.target; if(!t.id||!t.id.startsWith('cc')) return false; const q=s=>root.querySelector(s);
+  CC.lv=Math.min(100,Math.max(1,+q('#cclv').value||CC.lv)); CC.hp=+q('#cchp').value||CC.hp; CC.one=q('#ccone').checked; CC.st=q('#ccst').value; CC.turn=Math.max(1,+q('#ccturn').value||1); CC.night=q('#ccnight').checked; CC.water=q('#ccwater').checked; CC.again=q('#ccagain').checked;
+  q('#cchp').disabled=CC.one; q('#cchpv').textContent=CC.one?'1 HP':CC.hp+'%'; q('.cctab tbody').innerHTML=redo(); return true; }
+function dexGen(){ return state.game==='latest'?9:Math.max(3,+state.game||9); }
+
 const title = s => (s||'').split('-').map(T).join(' ');
 const TGT_LAB={'selected-pokemon':'One target','selected-pokemon-me-first':'One target','random-opponent':'Random foe','all-opponents':'Both foes','all-other-pokemon':'All others','all-pokemon':'Everyone','all-allies':'Your side','ally':'Partner','user-or-ally':'User or partner','user-and-allies':'User and partner','user':'User','entire-field':'Whole field','opponents-field':"Foes' side",'users-field':'Your side','specific-move':'A move','fainting-pokemon':'Fainting ally'};
 const SPREAD=new Set(['all-opponents','all-other-pokemon','all-pokemon']);
@@ -110,6 +146,7 @@ function buildFilters(){
   $('#icats').addEventListener('click',e=>{ const c=e.target.closest('button[data-icat]'); if(c){ state.icat=c.dataset.icat; renderItems(); } });
   $('#pop').addEventListener('click',onPopClick);
   $('#detail').addEventListener('click',onDetailClick);
+  $('#detail').addEventListener('input',e=>{ const sp=curSpecies(); if(sp){ const pk=formOf(sp); ccInput($('#dbody'),e,()=>ccRows(dexGen(),sp.catch,pk.types,pk.stats)); } });
   $('#popclose').onclick=()=>{ $('#pop').hidden=true; if($('#detail').hidden) $('#shade').hidden=true; };
   $('#dclose').onclick=closeDetail;
   $('#shade').onclick=()=>{ if(!$('#pop').hidden){ $('#pop').hidden=true; if($('#detail').hidden) $('#shade').hidden=true; return; } if(!$('#detail').hidden) closeDetail(); else $('#shade').hidden=true; };
@@ -218,7 +255,7 @@ function renderDetail(sp){ const pk=formOf(sp); const c=COL[T(pk.types[0])]; con
     <div class="dgrid"><section><h4>Base stats</h4>${statBars(pk.stats)}<div class="gmeta">EV yield: ${pk.ev.map((v,i)=>v?`${v} ${STAT[i]}`:'').filter(Boolean).join(', ')||'—'} · Base exp ${pk.exp||'—'}</div></section>
     <section><h4>Abilities</h4>${pk.abilities.length?`<ul class="ablist">${pk.abilities.map(([a,h])=>`<li>${abilityBtn(a,h)}<div class="gmeta">${esc((ABIL[a]||{}).effect||'')}</div></li>`).join('')}</ul>`:'<div class="gmeta">This game has no abilities.</div>'}
       <h4>Details</h4><div class="kv"><span>Height</span><b>${(pk.height/10).toFixed(1)} m</b><span>Weight</span><b>${(pk.weight/10).toFixed(1)} kg</b><span>Gender</span><b>${gender}</b><span>Egg groups</span><b>${sp.eggs.map(title).join(', ')||'—'}</b><span>Catch rate</span><b>${sp.catch}</b><span>Base friendship</span><b>${sp.happy??'—'}</b><span>Growth</span><b>${title(sp.growth||'')}</b><span>Hatch</span><b>${sp.hatch!=null?sp.hatch*256+' steps':'—'}</b></div></section>
-    <section><h4>Type matchups</h4>${strip('Damage taken', weaknesses(pk.types))}${strip('Its attacks vs', strengths(pk.types))}<div class="gmeta">Same-type attacks against each defending type.</div></section>
+    ${ccForm(dexGen(),sp.catch,pk.types,pk.stats)}<section><h4>Type matchups</h4>${strip('Damage taken', weaknesses(pk.types))}${strip('Its attacks vs', strengths(pk.types))}<div class="gmeta">Same-type attacks against each defending type.</div></section>
     <section><h4>Evolution</h4>${evo}</section><section>${statHistory(sp)}</section></div>
     <section><h4>Moves</h4>${mv}</section>
     <div class="dgrid"><section><h4>Pokédex entries</h4><div id="dentries" class="gmeta">Loading…</div></section><section><h4>Where to find it</h4><div id="dlocs" class="gmeta">Loading…</div></section></div>`;
