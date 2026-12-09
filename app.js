@@ -333,14 +333,26 @@ async function loadMapData(){ if(MAPST.regions) return; MAPST.loading=true; cons
 function mapKeys(){ return Object.keys(MAPST.regions||{}); }
 function mapTitle(k){ return MAPST.regions[k].title; }
 function gamesWith(title, sec){ return GAMES_LIST().filter(g=>{ const c=MAPST.catches[g.key]||{}; return c[title] && (!sec || c[title][sec]); }); }
-function dRects(M, name){ const u=M.unit||8, [ox,oy]=M.off||[0,0]; if(M.shapes && M.shapes[name]) return M.shapes[name]; const b=M.secs[name]; return b?[[(b[0]+ox)*u,(b[1]+oy)*u,b[2]*u,b[3]*u]]:[]; }
+function dRects(M, name){ const u=M.unit||8, [ox,oy]=M.off||[0,0]; if(M.shapes && M.shapes[name]) return M.shapes[name]; const b=M.secs[name]; if(!b||(b[0]===0&&b[1]===0&&b[2]<=1&&b[3]<=1)) return []; return [[(b[0]+ox)*u,(b[1]+oy)*u,b[2]*u,b[3]*u]]; }
 function bindMap(){ const panel=document.querySelector('[data-panel="map"]'); if(!panel) return;
-  panel.addEventListener('click',e=>{ const r=e.target.closest('button[data-mreg]'); if(r){ MAPST.region=r.dataset.mreg; MAPST.loc=''; renderMap(); return; }
+  panel.addEventListener('click',e=>{ const r=e.target.closest('button[data-mreg]'); if(r){ MAPST.region=r.dataset.mreg; MAPST.loc=''; DZM.s=1; DZM.x=0; DZM.y=0; renderMap(); return; }
     const g=e.target.closest('button[data-mgame]'); if(g){ MAPST.game=g.dataset.mgame; renderMap(); return; }
     const l=e.target.closest('button[data-mloc]'); if(l){ MAPST.loc=l.dataset.mloc; renderMap(); $('#dmaplist').scrollIntoView({behavior:'smooth',block:'start'}); return; }
     const pk=e.target.closest('button[data-go]'); if(pk){ go('#p/'+pk.dataset.go); return; }
     if(e.target.id==='dmaploc'){ MAPST.loc=''; renderMap(); } });
-  $('#dmapsvg').addEventListener('click',e=>{ const t=e.target.closest('[data-loc]'); if(!t||!t.classList.contains('on')) return; MAPST.loc = MAPST.loc===t.dataset.loc ? '' : t.dataset.loc; renderMap(); }); }
+  $('#dmapsvg').addEventListener('click',e=>{ if(DZM.moved) return; const t=e.target.closest('[data-loc]'); if(!t||!t.classList.contains('on')) return; MAPST.loc = MAPST.loc===t.dataset.loc ? '' : t.dataset.loc; renderMap(); });
+  $('#dmapsvg').addEventListener('mouseover',e=>dHover(e.target.closest('[data-loc]'),e)); $('#dmapsvg').addEventListener('mousemove',e=>{ const g=e.target.closest('[data-loc]'); if(g) dHover(g,e); }); $('#dmapzoom').addEventListener('mouseleave',()=>dHover(null));
+  $('#dmapzoom').addEventListener('wheel',e=>{ e.preventDefault(); dZoomAt(e.deltaY<0?1.25:0.8,e.clientX,e.clientY); },{passive:false});
+  $('#dzin').onclick=()=>dZoomAt(1.4); $('#dzout').onclick=()=>dZoomAt(1/1.4); $('#dzfit').onclick=()=>{ DZM.s=1; DZM.x=0; DZM.y=0; dApplyZoom(); };
+  const z=$('#dmapzoom'); let sx=0,sy=0,ox=0,oy=0,down=false; z.addEventListener('pointerdown',e=>{ if(DZM.s<=1.01||e.button) return; down=true; DZM.moved=false; sx=e.clientX; sy=e.clientY; ox=DZM.x; oy=DZM.y; z.classList.add('drag'); z.setPointerCapture(e.pointerId); });
+  z.addEventListener('pointermove',e=>{ if(!down) return; const dx=e.clientX-sx, dy=e.clientY-sy; if(Math.abs(dx)+Math.abs(dy)>4) DZM.moved=true; DZM.x=ox+dx; DZM.y=oy+dy; dApplyZoom(); });
+  const up=()=>{ if(!down) return; down=false; z.classList.remove('drag'); setTimeout(()=>{ DZM.moved=false; },50); }; z.addEventListener('pointerup',up); z.addEventListener('pointercancel',up); }
+const DZM={s:1,x:0,y:0,moved:false};
+function dApplyZoom(){ const w=$('#dmapwrap'), z=$('#dmapzoom'); if(!w) return; const W=z.clientWidth, H=z.clientHeight; DZM.x=Math.min(0,Math.max(-(DZM.s-1)*W,DZM.x)); DZM.y=Math.min(0,Math.max(-(DZM.s-1)*H,DZM.y)); w.style.transform=`translate(${DZM.x}px,${DZM.y}px) scale(${DZM.s})`; z.classList.toggle('zoomed',DZM.s>1.01); }
+function dZoomAt(f,cx,cy){ const z=$('#dmapzoom'); const r=z.getBoundingClientRect(); cx=cx==null?r.width/2:cx-r.left; cy=cy==null?r.height/2:cy-r.top; const ns=Math.min(6,Math.max(1,DZM.s*f)); const k=ns/DZM.s; DZM.x=cx-(cx-DZM.x)*k; DZM.y=cy-(cy-DZM.y)*k; DZM.s=ns; if(DZM.s<=1.01){ DZM.s=1; DZM.x=0; DZM.y=0; } dApplyZoom(); }
+function dHover(g,ev){ const hc=$('#dmaphover'); if(!g||!g.classList.contains('on')){ hc.hidden=true; return; } const title=mapTitle(MAPST.region); const gs=gamesWith(title,g.dataset.loc);
+  hc.innerHTML=`<b>${esc(g.dataset.loc)}</b>${gs.length} game${gs.length===1?'':'s'} have wild Pokémon here<br><span class="muted">tap to open</span>`;
+  const z=$('#dmapzoom').getBoundingClientRect(); let px=ev.clientX-z.left+14, py=ev.clientY-z.top+14; hc.hidden=false; if(px+hc.offsetWidth>z.width-6) px=Math.max(6,ev.clientX-z.left-hc.offsetWidth-14); if(py+hc.offsetHeight>z.height-6) py=Math.max(6,ev.clientY-z.top-hc.offsetHeight-14); hc.style.left=px+'px'; hc.style.top=py+'px'; }
 async function renderMap(){ if(!MAPST.regions){ $('#dmapnote').textContent='Loading the maps…'; await loadMapData(); if(state.tab!=='map') return; }
   const keys=mapKeys(); if(!keys.includes(MAPST.region)) MAPST.region=keys[0]; const M=MAPST.regions[MAPST.region]; const title=mapTitle(MAPST.region);
   $('#dmapregs').innerHTML=keys.map(k=>`<button class="chip" data-mreg="${k}" aria-pressed="${k===MAPST.region}">${mapTitle(k)}</button>`).join('');
@@ -355,7 +367,7 @@ async function renderMap(){ if(!MAPST.regions){ $('#dmapnote').textContent='Load
   for(const name of names){ const on=has.has(name), isSel=MAPST.loc===name; const rects=dRects(M,name); if(!rects.length) continue;
     svg+=`<g class="sec${on?' on':''}${isSel?' sel':''}" data-loc="${esc(name)}">${rects.map(([x,y,w,h])=>`<rect x="${x+0.25}" y="${y+0.25}" width="${Math.max(w-0.5,0.5)}" height="${Math.max(h-0.5,0.5)}" rx="1"/>`).join('')}<title>${esc(name)}${on?'':' (nothing to catch)'}</title></g>`; }
   if(MAPST.loc){ const rects=dRects(M,MAPST.loc); const x0=Math.min(...rects.map(r=>r[0])), x1=Math.max(...rects.map(r=>r[0]+r[2])), y0=Math.min(...rects.map(r=>r[1])); svg+=`<text class="lbl" x="${(x0+x1)/2}" y="${y0-3}" text-anchor="middle" style="font-size:${Math.max(6,Math.round(M.w/32))}px">${esc(MAPST.loc)}</text>`; }
-  $('#dmapsvg').innerHTML=svg; $('#dmaptitle').textContent=title+' — in-game map'; $('#dmaploc').hidden=!MAPST.loc; $('#dmaploc').textContent=MAPST.loc?`Clear ${MAPST.loc}`:'';
+  $('#dmapsvg').innerHTML=svg; dApplyZoom(); $('#dmaptitle').textContent=title+' — in-game map'; $('#dmaploc').hidden=!MAPST.loc; $('#dmaploc').textContent=MAPST.loc?`Clear ${MAPST.loc}`:'';
   const list=$('#dmaplist');
   if(!MAPST.loc){ const all=names.filter(n=>has.has(n)).map(n=>[n, sel.filter(g=>((MAPST.catches[g.key]||{})[title]||{})[n]).length]).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}));
     list.innerHTML=all.length?`<div class="maplist"><h3>Areas with wild Pokémon</h3><div class="gmeta">${all.length} areas on the ${esc(title)} map. The number is how many games have something there.</div><div class="mall">${all.map(([n,c])=>`<button data-mloc="${esc(n)}">${esc(n)}<small>${c}</small></button>`).join('')}</div></div>`:''; return; }
