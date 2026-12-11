@@ -335,7 +335,7 @@ function stash(buf, name) { const u = new Uint8Array(buf); let s = ''; for (let 
 function takeStash() { let j = null; try { j = sessionStorage.getItem('pg-pending-save'); if (j) sessionStorage.removeItem('pg-pending-save'); } catch (e) {} if (!j) return null; try { const o = JSON.parse(j); const bin = atob(o.b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { name: o.name, buf: u.buffer }; } catch (e) { return null; } }
 return { parse, detect, match, gameOf, stash, takeStash, statsOf, fits, identify, GUIDES, locName, levelOf, expAt, NATURES, G3, MOVES, moveName: id => MOVES[id] || '' };
 })();
-</script><link rel="icon" type="image/png" sizes="96x96" href="../../favicon.png"><link rel="apple-touch-icon" href="../../apple-touch-icon.png"><script src="data.js?v=e35987c2"></script></head><body><meta name="claude:viewport-fit-sides" content="cover">
+</script><link rel="icon" type="image/png" sizes="96x96" href="../../favicon.png"><link rel="apple-touch-icon" href="../../apple-touch-icon.png"><script src="data.js?v=4a2a46f1"></script></head><body><meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* layout: sticky filter rail on top, card grid below; type colours are fixed, chrome follows the theme */
 :root {
@@ -1507,6 +1507,7 @@ $('#team').addEventListener('click',e=>{ const es=e.target.closest('#emptyslot')
 document.addEventListener('click',e=>{ const s=$('#sugg'); if(s && !e.target.closest('.addrow')) s.hidden=true; });
 $('#grid').addEventListener('click',e=>{ const a=e.target.closest('button[data-add]'); if(a){ addToTeam(a.dataset.add); a.textContent=cur()?'✓ added to '+cur().name:'create a trainer first (My team tab)'; } });
 tabLabel();
+(()=>{ const h=location.hash; const pm=h.match(/^#p=(.+)$/); const tm=h.match(/^#tab=([a-z]+)$/); if(!pm&&!tm) return; history.replaceState(null,'',location.pathname+location.search); if(tm){ if(document.querySelector('.tab[data-tab="'+tm[1]+'"]')) goTab(tm[1]); return; } let n=''; try{ n=decodeURIComponent(pm[1]); }catch(e){} if(!SPEC[n]){ const k=n.toLowerCase().replace(/[^a-z0-9]+/g,'-'); n=Object.keys(SPEC).find(x=>x.toLowerCase().replace(/[^a-z0-9]+/g,'-')===k)||''; } if(n) setTimeout(()=>openDex(n),0); })();
 (()=>{ const st=PGSave.takeStash(); if(!st) return; setTimeout(()=>{ try{ saveImportHere(st.buf); }catch(e){ console.error(e); } },50); })();
 </script>
-<p style="max-width:1200px;margin:24px auto;padding:0 16px;font-size:11px;color:#8a8f98;text-align:center">Unofficial fan project. Pokémon and all related names and images are © Nintendo, Creatures Inc. and GAME FREAK. Not affiliated with them or with the makers of Blaze Black 2 Redux. No cookies, no tracking: your team is saved only in your browser. <a href="../../contact/" style="color:inherit">Contact / report a mistake</a></p></body></html>
+<p style="max-width:1200px;margin:24px auto;padding:0 16px;font-size:11px;color:#8a8f98;text-align:center">Unofficial fan project. Pokémon and all related names and images are © Nintendo, Creatures Inc. and GAME FREAK. Not affiliated with them or with the makers of Blaze Black 2 Redux. No cookies, no tracking: your team is saved only in your browser. <a href="pokemon/" style="color:inherit">Every Pokémon in Blaze Black 2 Redux (A to Z)</a> · <a href="../../type-chart/" style="color:inherit">Type chart</a> · <a href="../../contact/" style="color:inherit">Contact / report a mistake</a></p></body></html>

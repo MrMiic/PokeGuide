@@ -1,20 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://mypokeguide.com/</loc><lastmod>2026-12-10</lastmod><priority>1.0</priority></url>
-  <url><loc>https://mypokeguide.com/quetzal/</loc><lastmod>2026-12-10</lastmod><priority>0.9</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/</loc><lastmod>2026-12-10</lastmod><priority>0.8</priority></url>
-  <url><loc>https://mypokeguide.com/contact/</loc><lastmod>2026-12-10</lastmod><priority>0.3</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/run-and-bun/</loc><lastmod>2026-12-01</lastmod><priority>0.9</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/radical-red/</loc><lastmod>2026-12-09</lastmod><priority>0.9</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/emerald-imperium/</loc><lastmod>2026-12-02</lastmod><priority>0.9</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/platinum-kaizo/</loc><lastmod>2026-12-09</lastmod><priority>0.9</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/sacred-gold/</loc><lastmod>2026-12-02</lastmod><priority>0.9</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/renegade-platinum/</loc><lastmod>2026-12-02</lastmod><priority>0.9</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/blaze-black-2-redux/</loc><lastmod>2026-12-02</lastmod><priority>0.9</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/emerald-kaizo/</loc><lastmod>2026-12-02</lastmod><priority>0.9</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/fire-red-omega/</loc><lastmod>2026-12-02</lastmod><priority>0.9</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/unbound/</loc><lastmod>2026-12-02</lastmod><priority>0.9</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/lazarus/</loc><lastmod>2026-12-02</lastmod><priority>0.9</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/elite-redux/</loc><lastmod>2026-12-02</lastmod><priority>0.9</priority></url>
-  <url><loc>https://mypokeguide.com/hacks/inclement-emerald/</loc><lastmod>2026-12-02</lastmod><priority>0.9</priority></url>
-</urlset>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>https://mypokeguide.com/sitemap-main.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-blaze-black-2-redux.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-elite-redux.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-emerald-imperium.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-emerald-kaizo.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-fire-red-omega.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-inclement-emerald.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-lazarus.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-platinum-kaizo.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-pokedex.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-quetzal.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-radical-red.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-renegade-platinum.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-run-and-bun.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-sacred-gold.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+  <sitemap><loc>https://mypokeguide.com/sitemap-unbound.xml</loc><lastmod>2026-12-11</lastmod></sitemap>
+</sitemapindex>
